@@ -14,6 +14,7 @@ export async function POST(request: Request) {
       "/sign-in/email",
       credentials,
       "Credenciais inválidas ou serviço de autenticação indisponível",
+      request,
     );
   } catch (error) {
     return handleApiError(error);

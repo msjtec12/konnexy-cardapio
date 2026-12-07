@@ -9,24 +9,38 @@ function normalizeCookieForAppHost(rawCookie: string): string {
   return rawCookie.replace(/;\s*Domain=[^;]+/gi, "");
 }
 
+function resolveSafeOrigin(request?: Request): string {
+  const env = getServerEnv();
+  const raw =
+    request?.headers.get("origin") ??
+    (request ? new URL(request.url).origin : env.NEXT_PUBLIC_APP_URL);
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return new URL(env.NEXT_PUBLIC_APP_URL).origin;
+  }
+}
+
 /**
  * Encaminha requisições de autenticação para o Neon Auth (Better Auth) no servidor,
- * preservando cabeçalhos `origin` e todos os cookies `Set-Cookie` retornados.
+ * preservando cabeçalhos `origin` normalizados e todos os cookies `Set-Cookie`.
  */
 export async function forwardNeonAuthPost(
   path: string,
   payload: Record<string, unknown>,
   fallbackErrorMessage: string,
+  request?: Request,
 ): Promise<NextResponse> {
   const env = getServerEnv();
   const baseUrl = env.NEON_AUTH_BASE_URL.replace(/\/+$/, "");
+  const origin = resolveSafeOrigin(request);
 
   const upstream = await fetch(`${baseUrl}${path}`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       accept: "application/json",
-      origin: env.NEXT_PUBLIC_APP_URL,
+      origin,
     },
     body: JSON.stringify(payload),
     cache: "no-store",
@@ -43,7 +57,7 @@ export async function forwardNeonAuthPost(
     if (data?.code === "INVALID_ORIGIN") {
       throw new DomainError(
         "FORBIDDEN",
-        `Domínio '${env.NEXT_PUBLIC_APP_URL}' não autorizado no Neon Auth. Adicione-o em Neon Console → Auth → Domains.`,
+        `Domínio '${origin}' não autorizado no Neon Auth. Adicione-o em Neon Console → Auth → Domains.`,
         403,
       );
     }

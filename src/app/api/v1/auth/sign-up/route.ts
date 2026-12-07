@@ -15,6 +15,7 @@ export async function POST(request: Request) {
       "/sign-up/email",
       body,
       "Não foi possível criar a conta no Neon Auth",
+      request,
     );
   } catch (error) {
     return handleApiError(error);

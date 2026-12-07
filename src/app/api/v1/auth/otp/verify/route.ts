@@ -18,6 +18,7 @@ export async function POST(request: Request) {
       "/sign-in/email-otp",
       body,
       "Código inválido ou expirado",
+      request,
     );
   } catch (error) {
     return handleApiError(error);

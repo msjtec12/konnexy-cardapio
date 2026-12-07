@@ -13,6 +13,7 @@ export async function POST(request: Request) {
       "/email-otp/send-verification-otp",
       { email, type: "sign-in" },
       "Não foi possível enviar o código de acesso por e-mail",
+      request,
     );
   } catch (error) {
     return handleApiError(error);
