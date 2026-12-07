@@ -36,6 +36,13 @@
       "when": 1796676681516,
       "tag": "0004_phase6_session_confirmation_code",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796676853714,
+      "tag": "0005_phase7_admin_experience",
+      "breakpoints": true
     }
   ]
 }

@@ -128,4 +128,14 @@ test.describe("Konnexy Menu — Validação E2E e Segurança", () => {
     });
     expect(response.status()).toBe(401);
   });
+
+  test("rejeita acesso não autenticado à manutenção e catálogo admin (401)", async ({
+    request,
+  }) => {
+    const cleanupRes = await request.post("/api/v1/maintenance/cleanup");
+    expect(cleanupRes.status()).toBe(401);
+
+    const catalogRes = await request.get("/api/v1/admin/catalog");
+    expect(catalogRes.status()).toBe(401);
+  });
 });

@@ -18,6 +18,10 @@ export const tenants = pgTable(
     status: tenantStatusEnum("status").default("active").notNull(),
     timezone: text("timezone").default("America/Sao_Paulo").notNull(),
     currency: text("currency").default("BRL").notNull(),
+    onboardingStep: integer("onboarding_step").default(0).notNull(),
+    onboardingCompletedAt: timestamp("onboarding_completed_at", {
+      withTimezone: true,
+    }),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -44,6 +48,7 @@ export const tenantThemes = pgTable(
     accentColor: text("accent_color").default("#b45309").notNull(),
     surfaceColor: text("surface_color").default("#ffffff").notNull(),
     textColor: text("text_color").default("#0f172a").notNull(),
+    layoutMode: text("layout_mode").default("photographic").notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .defaultNow()
       .notNull(),

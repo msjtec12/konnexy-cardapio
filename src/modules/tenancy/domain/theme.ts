@@ -13,6 +13,9 @@ const safeHttpsUrlSchema = z
     "Apenas URLs HTTPS são permitidas",
   );
 
+export const layoutModes = ["compact", "photographic"] as const;
+export type LayoutMode = (typeof layoutModes)[number];
+
 export const tenantThemeInputSchema = z.object({
   logoUrl: safeHttpsUrlSchema.nullable().optional(),
   bannerUrl: safeHttpsUrlSchema.nullable().optional(),
@@ -21,6 +24,7 @@ export const tenantThemeInputSchema = z.object({
   accentColor: hexColorSchema,
   surfaceColor: hexColorSchema,
   textColor: hexColorSchema,
+  layoutMode: z.enum(layoutModes).default("photographic"),
 });
 
 export type TenantThemeInput = z.infer<typeof tenantThemeInputSchema>;
@@ -57,7 +61,16 @@ export function calculateContrastRatio(hexA: string, hexB: string): number {
 
 export const WCAG_AA_NORMAL_TEXT_RATIO = 4.5;
 
-export function assertThemeWcagAAContrast(theme: TenantThemeInput): void {
+export function assertThemeWcagAAContrast(
+  theme: Pick<
+    TenantThemeInput,
+    | "primaryColor"
+    | "primaryForegroundColor"
+    | "accentColor"
+    | "surfaceColor"
+    | "textColor"
+  >,
+): void {
   const primaryContrast = calculateContrastRatio(
     theme.primaryColor,
     theme.primaryForegroundColor,

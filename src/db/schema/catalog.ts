@@ -23,6 +23,7 @@ export const categories = pgTable(
     description: text("description"),
     sortOrder: integer("sort_order").default(0).notNull(),
     isActive: boolean("is_active").default(true).notNull(),
+    isArchived: boolean("is_archived").default(false).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()
       .notNull(),
@@ -50,6 +51,7 @@ export const products = pgTable(
     imageUrl: text("image_url"),
     priceCents: integer("price_cents").notNull(),
     isAvailable: boolean("is_available").default(true).notNull(),
+    isArchived: boolean("is_archived").default(false).notNull(),
     sortOrder: integer("sort_order").default(0).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true })
       .defaultNow()

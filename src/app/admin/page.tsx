@@ -1,8 +1,13 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession, requireTenantContext } from "@/modules/auth";
-import { listTables } from "@/modules/tables";
-import { getTenantTheme } from "@/modules/tenancy";
+import { listAdminCatalog } from "@/modules/catalog";
+import { listTablesWithTagBindings } from "@/modules/tables";
+import {
+  getTenantOnboarding,
+  getTenantTheme,
+  listTeamMembers,
+} from "@/modules/tenancy";
 import { assertTenantRole } from "@/shared/security/tenant-context";
 import {
   Card,
@@ -64,17 +69,27 @@ export default async function AdminPage() {
     );
   }
 
-  const [theme, tables] = await Promise.all([
+  const [theme, tables, catalog, team, onboarding] = await Promise.all([
     getTenantTheme(ctx),
-    listTables(ctx),
+    listTablesWithTagBindings(ctx),
+    listAdminCatalog(ctx),
+    listTeamMembers(ctx),
+    getTenantOnboarding(ctx),
   ]);
 
   return (
     <main
       id="conteudo-principal"
-      className="mx-auto min-h-screen max-w-5xl px-4 py-8 sm:px-6"
+      className="mx-auto min-h-screen max-w-6xl px-4 py-8 sm:px-6"
     >
-      <AdminConsole initialTheme={theme} initialTables={tables} />
+      <AdminConsole
+        initialTheme={theme}
+        initialTables={tables}
+        initialCatalog={catalog}
+        initialTeam={team}
+        initialOnboarding={onboarding}
+        currentUserRole={ctx.role}
+      />
     </main>
   );
 }

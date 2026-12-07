@@ -21,9 +21,15 @@ export {
 
 export {
   listTables,
+  listTablesWithTagBindings,
   createTable,
+  updateTable,
+  updateTableSchema,
+  getTableForQrExport,
   resolveActiveTableByQrToken,
   generateTableQrSvg,
+  generateTableQrPngBuffer,
+  type DiningTableWithTagsDTO,
 } from "./infrastructure/repository";
 
 export {

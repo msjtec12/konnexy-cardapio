@@ -43,6 +43,12 @@ export const serverEnvSchema = z.object({
     .max(600)
     .default(300),
   MASTER_ADMIN_USER_IDS: z.string().default(""),
+  AWS_ENDPOINT_URL_S3: z.string().url().optional(),
+  AWS_ACCESS_KEY_ID: z.string().min(1).optional(),
+  AWS_SECRET_ACCESS_KEY: z.string().min(1).optional(),
+  AWS_REGION: z.string().min(1).default("us-east-1"),
+  AWS_S3_BUCKET: z.string().min(1).default("konnexy-menu-media"),
+  MAINTENANCE_CRON_SECRET: z.string().min(32).optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
