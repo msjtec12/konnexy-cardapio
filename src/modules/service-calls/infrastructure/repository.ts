@@ -165,6 +165,7 @@ export async function createPublicServiceCall(
       );
     }
 
+    // Lock FOR SHARE serializa envio de chamado com eventual encerramento concorrente da mesa
     const [session] = await tx
       .select({
         id: tableSessions.id,
@@ -180,6 +181,7 @@ export async function createPublicServiceCall(
           eq(tableSessions.sessionToken, input.sessionToken),
         ),
       )
+      .for("share")
       .limit(1);
 
     assertActiveTableSession({

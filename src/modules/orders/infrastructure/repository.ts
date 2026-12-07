@@ -189,6 +189,7 @@ export async function createPublicInternalOrder(
       throw new DomainError("NOT_FOUND", "Mesa inválida ou inativa", 404);
     }
 
+    // Lock FOR SHARE serializa envio de pedido com eventual encerramento concorrente da mesa
     const [session] = await tx
       .select({
         id: tableSessions.id,
@@ -204,6 +205,7 @@ export async function createPublicInternalOrder(
           eq(tableSessions.sessionToken, input.sessionToken),
         ),
       )
+      .for("share")
       .limit(1);
 
     assertActiveTableSession({

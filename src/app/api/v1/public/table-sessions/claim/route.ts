@@ -32,7 +32,10 @@ export async function POST(request: Request) {
     }
 
     const result = await claimTableSession(body);
-    return NextResponse.json(result, { status: 200 });
+    return NextResponse.json(result, {
+      status: 200,
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch (error) {
     return handleApiError(error);
   }

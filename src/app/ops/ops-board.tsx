@@ -91,37 +91,33 @@ export function OpsBoard({
       return;
     }
     try {
-      const [ordersRes, callsRes, sessionsRes] = await Promise.all([
-        fetch("/api/v1/ops/orders", { cache: "no-store" }),
-        fetch("/api/v1/ops/service-calls", { cache: "no-store" }),
-        fetch("/api/v1/ops/table-sessions", { cache: "no-store" }),
-      ]);
+      const snapshotRes = await fetch("/api/v1/ops/snapshot", {
+        cache: "no-store",
+      });
 
-      if (!ordersRes.ok || !callsRes.ok || !sessionsRes.ok) {
+      if (!snapshotRes.ok) {
         setConnectionState("reconnecting");
         return;
       }
 
-      const ordersData = (await ordersRes.json()) as {
+      const snapshot = (await snapshotRes.json()) as {
         orders: OperationalOrderDTO[];
-      };
-      const callsData = (await callsRes.json()) as { calls: ServiceCallDTO[] };
-      const sessionsData = (await sessionsRes.json()) as {
+        calls: ServiceCallDTO[];
         sessions: TableSessionDTO[];
       };
 
       const nextPending =
-        ordersData.orders.filter((o) => o.status === "pending_confirmation")
-          .length + callsData.calls.filter((c) => c.status === "open").length;
+        snapshot.orders.filter((o) => o.status === "pending_confirmation")
+          .length + snapshot.calls.filter((c) => c.status === "open").length;
 
       if (soundEnabled && nextPending > prevPendingRef.current) {
         playNotificationChime();
       }
       prevPendingRef.current = nextPending;
 
-      setOrders(ordersData.orders);
-      setCalls(callsData.calls);
-      setSessions(sessionsData.sessions);
+      setOrders(snapshot.orders);
+      setCalls(snapshot.calls);
+      setSessions(snapshot.sessions);
       setNowMs(Date.now());
       setConnectionState("connected");
     } catch {
