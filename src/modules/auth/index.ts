@@ -7,3 +7,5 @@ export {
   requireTenantContext,
   type AuthenticatedUser,
 } from "./infrastructure/session";
+
+export { forwardNeonAuthPost } from "./infrastructure/neon-auth-proxy";
