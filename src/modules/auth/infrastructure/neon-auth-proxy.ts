@@ -3,6 +3,12 @@ import { NextResponse } from "next/server";
 import { getServerEnv } from "@/shared/config/env";
 import { DomainError } from "@/shared/domain/result";
 
+function normalizeCookieForAppHost(rawCookie: string): string {
+  // Remove atributo Domain de terceiros (ex.: .neon.tech) para que o navegador
+  // armazene o cookie HttpOnly no próprio domínio da aplicação (Vercel/localhost).
+  return rawCookie.replace(/;\s*Domain=[^;]+/gi, "");
+}
+
 /**
  * Encaminha requisições de autenticação para o Neon Auth (Better Auth) no servidor,
  * preservando cabeçalhos `origin` e todos os cookies `Set-Cookie` retornados.
@@ -27,12 +33,21 @@ export async function forwardNeonAuthPost(
   });
 
   const data = (await upstream.json().catch(() => null)) as {
+    code?: string;
     message?: string;
     error?: { message?: string };
     user?: { id?: string; email?: string };
   } | null;
 
   if (!upstream.ok) {
+    if (data?.code === "INVALID_ORIGIN") {
+      throw new DomainError(
+        "FORBIDDEN",
+        `Domínio '${env.NEXT_PUBLIC_APP_URL}' não autorizado no Neon Auth. Adicione-o em Neon Console → Auth → Domains.`,
+        403,
+      );
+    }
+
     const upstreamMsg =
       data?.message ?? data?.error?.message ?? fallbackErrorMessage;
     throw new DomainError(
@@ -57,12 +72,12 @@ export async function forwardNeonAuthPost(
 
   if (setCookies.length > 0) {
     for (const cookie of setCookies) {
-      response.headers.append("set-cookie", cookie);
+      response.headers.append("set-cookie", normalizeCookieForAppHost(cookie));
     }
   } else {
     const singleCookie = upstream.headers.get("set-cookie");
     if (singleCookie) {
-      response.headers.set("set-cookie", singleCookie);
+      response.headers.set("set-cookie", normalizeCookieForAppHost(singleCookie));
     }
   }
 
