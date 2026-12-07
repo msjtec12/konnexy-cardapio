@@ -1,0 +1,76 @@
+import "server-only";
+import { z } from "zod";
+
+export const appEnvValues = [
+  "development",
+  "preview",
+  "production",
+  "test",
+] as const;
+
+export type AppEnv = (typeof appEnvValues)[number];
+
+export const serverEnvSchema = z.object({
+  APP_ENV: z.enum(appEnvValues).default("development"),
+  NEXT_PUBLIC_APP_NAME: z.string().min(1).default("Konnexy Menu"),
+  NEXT_PUBLIC_APP_URL: z.string().url().default("http://localhost:3000"),
+  DATABASE_URL: z
+    .string()
+    .min(1)
+    .refine(
+      (val) => val.startsWith("postgres://") || val.startsWith("postgresql://"),
+      "DATABASE_URL deve ser uma connection string PostgreSQL válida",
+    ),
+  DATABASE_URL_UNPOOLED: z
+    .string()
+    .min(1)
+    .refine(
+      (val) => val.startsWith("postgres://") || val.startsWith("postgresql://"),
+      "DATABASE_URL_UNPOOLED deve ser uma connection string PostgreSQL válida",
+    )
+    .optional(),
+  NEON_AUTH_BASE_URL: z.string().url(),
+  NEON_AUTH_COOKIE_SECRET: z
+    .string()
+    .min(32, "NEON_AUTH_COOKIE_SECRET deve ter no mínimo 32 caracteres"),
+  KONNEXY_TAG_WEBHOOK_SECRET: z
+    .string()
+    .min(32, "KONNEXY_TAG_WEBHOOK_SECRET deve ter no mínimo 32 caracteres"),
+  KONNEXY_TAG_ALLOWED_CLOCK_SKEW_SECONDS: z.coerce
+    .number()
+    .int()
+    .min(30)
+    .max(600)
+    .default(300),
+  MASTER_ADMIN_USER_IDS: z.string().default(""),
+});
+
+export type ServerEnv = z.infer<typeof serverEnvSchema>;
+
+export function parseServerEnv(
+  rawEnv: Record<string, string | undefined>,
+): ServerEnv {
+  return serverEnvSchema.parse(rawEnv);
+}
+
+let cachedEnv: ServerEnv | undefined;
+
+export function getServerEnv(): ServerEnv {
+  if (!cachedEnv) {
+    cachedEnv = parseServerEnv(process.env);
+  }
+  return cachedEnv;
+}
+
+export function getPublicAppEnv(): AppEnv {
+  const raw = process.env["APP_ENV"];
+  if (
+    raw === "development" ||
+    raw === "preview" ||
+    raw === "production" ||
+    raw === "test"
+  ) {
+    return raw;
+  }
+  return "development";
+}

@@ -1,0 +1,72 @@
+name: CI — Validação Konnexy Menu
+
+on:
+  pull_request:
+    branches: [main, develop]
+  push:
+    branches: [main, develop]
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quality-gates:
+    name: Lint, Typecheck, Unit Tests, Migrations & Build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      APP_ENV: test
+      NEXT_PUBLIC_APP_NAME: "Konnexy Menu (CI)"
+      NEXT_PUBLIC_APP_URL: "http://127.0.0.1:3000"
+      DATABASE_URL: "postgresql://ci:ci@localhost:5432/konnexy_menu_ci"
+      NEON_AUTH_BASE_URL: "https://ci.neonauth.example.com/neondb/auth"
+      NEON_AUTH_COOKIE_SECRET: "ci-only-dummy-cookie-secret-minimum-32-chars"
+      KONNEXY_TAG_WEBHOOK_SECRET: "ci-only-dummy-tag-hmac-secret-minimum-32-chars"
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.6.3
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: ".nvmrc"
+          cache: "pnpm"
+
+      - name: Install dependencies (frozen lockfile)
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: TypeScript Strict Check
+        run: pnpm typecheck
+
+      - name: Unit & Contract Tests (Vitest)
+        run: pnpm test:unit
+
+      - name: Verify Drizzle Migrations Integrity
+        run: pnpm db:check
+
+      - name: Production Build (No Deploy)
+        run: pnpm build
+
+      - name: Install Playwright Chromium
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: E2E Smoke & Accessibility Tests (Playwright)
+        run: pnpm test:e2e
+
+      - name: Upload Playwright Report on Failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: playwright-report/
+          retention-days: 7

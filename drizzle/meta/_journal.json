@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796658383046,
+      "tag": "0000_initial_multi_tenant_foundation",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796658424959,
+      "tag": "0001_enable_multi_tenant_rls",
+      "breakpoints": true
+    }
+  ]
+}

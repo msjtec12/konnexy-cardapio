@@ -1,0 +1,269 @@
+"use client";
+
+import { useState } from "react";
+import type { OperationalOrderDTO } from "@/modules/orders";
+import type { ServiceCallDTO } from "@/modules/service-calls";
+import { formatCentsBRL, toCents } from "@/shared/domain/money";
+import { Badge } from "@/shared/ui/badge";
+import { Button } from "@/shared/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/shared/ui/card";
+
+interface OpsBoardProps {
+  initialOrders: OperationalOrderDTO[];
+  initialCalls: ServiceCallDTO[];
+}
+
+export function OpsBoard({ initialOrders, initialCalls }: OpsBoardProps) {
+  const [orders, setOrders] = useState(initialOrders);
+  const [calls, setCalls] = useState(initialCalls);
+  const [feedback, setFeedback] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  async function refreshAll() {
+    const [ordersRes, callsRes] = await Promise.all([
+      fetch("/api/v1/ops/orders", { cache: "no-store" }),
+      fetch("/api/v1/ops/service-calls", { cache: "no-store" }),
+    ]);
+    if (ordersRes.ok) {
+      const data = (await ordersRes.json()) as { orders: OperationalOrderDTO[] };
+      setOrders(data.orders);
+    }
+    if (callsRes.ok) {
+      const data = (await callsRes.json()) as { calls: ServiceCallDTO[] };
+      setCalls(data.calls);
+    }
+  }
+
+  async function updateOrder(
+    orderId: string,
+    status: "confirmed" | "preparing" | "ready" | "delivered" | "cancelled",
+  ) {
+    setBusyId(orderId);
+    setFeedback(null);
+    try {
+      const body =
+        status === "cancelled"
+          ? { status, cancellationReason: "Cancelado pela equipe no salão" }
+          : { status };
+      const res = await fetch(`/api/v1/ops/orders/${orderId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (res.ok) {
+        setFeedback(`Pedido atualizado para '${status}'.`);
+        await refreshAll();
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function updateCall(
+    callId: string,
+    status: "acknowledged" | "resolved" | "cancelled",
+  ) {
+    setBusyId(callId);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/v1/ops/service-calls/${callId}`, {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+      if (res.ok) {
+        setFeedback(`Chamado atualizado para '${status}'.`);
+        await refreshAll();
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  return (
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-950">
+            Painel Operacional de Salão
+          </h1>
+          <p className="text-sm text-slate-600">
+            Confirme pedidos internos e atenda chamados de mesa em tempo real.
+          </p>
+        </div>
+        <Button variant="outline" onClick={refreshAll}>
+          Atualizar fila
+        </Button>
+      </div>
+
+      <div aria-live="polite">
+        {feedback ? (
+          <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
+            {feedback}
+          </p>
+        ) : null}
+      </div>
+
+      <section aria-labelledby="ops-calls-heading" className="space-y-3">
+        <h2
+          id="ops-calls-heading"
+          className="text-lg font-semibold text-slate-950"
+        >
+          Solicitações de Atendimento ({calls.length})
+        </h2>
+        {calls.length === 0 ? (
+          <p className="text-sm text-slate-600">Nenhum chamado em aberto.</p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2">
+            {calls.map((call) => (
+              <Card key={call.id}>
+                <CardHeader className="pb-2">
+                  <div className="flex items-center justify-between">
+                    <CardTitle>
+                      {call.tableLabel} ({call.tableCode})
+                    </CardTitle>
+                    <Badge variant="warning">{call.callType}</Badge>
+                  </div>
+                  <CardDescription>
+                    Status: {call.status}
+                    {call.note ? ` · ${call.note}` : ""}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent className="flex gap-2">
+                  {call.status === "open" ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      disabled={busyId === call.id}
+                      onClick={() => updateCall(call.id, "acknowledged")}
+                    >
+                      Assumir
+                    </Button>
+                  ) : null}
+                  <Button
+                    size="sm"
+                    disabled={busyId === call.id}
+                    onClick={() => updateCall(call.id, "resolved")}
+                  >
+                    Concluir
+                  </Button>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
+
+      <section aria-labelledby="ops-orders-heading" className="space-y-3">
+        <h2
+          id="ops-orders-heading"
+          className="text-lg font-semibold text-slate-950"
+        >
+          Pedidos Internos ({orders.length})
+        </h2>
+        {orders.length === 0 ? (
+          <p className="text-sm text-slate-600">Nenhum pedido ativo na fila.</p>
+        ) : (
+          <div className="grid gap-4">
+            {orders.map((order) => (
+              <Card key={order.id}>
+                <CardHeader className="pb-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <CardTitle>
+                      {order.tableLabel} ({order.tableCode})
+                    </CardTitle>
+                    <div className="flex items-center gap-2">
+                      <Badge
+                        variant={
+                          order.status === "pending_confirmation"
+                            ? "warning"
+                            : "success"
+                        }
+                      >
+                        {order.status}
+                      </Badge>
+                      <Badge variant="secondary">
+                        {formatCentsBRL(toCents(order.totalCents))}
+                      </Badge>
+                    </div>
+                  </div>
+                </CardHeader>
+                <CardContent className="space-y-3">
+                  <ul className="space-y-1 text-sm text-slate-800">
+                    {order.items.map((item) => (
+                      <li key={item.id}>
+                        <span className="font-medium">
+                          {item.quantity}x {item.productName}
+                        </span>
+                        {item.addons.length > 0 ? (
+                          <span className="text-slate-600">
+                            {" "}
+                            (+ {item.addons.map((a) => a.name).join(", ")})
+                          </span>
+                        ) : null}
+                      </li>
+                    ))}
+                  </ul>
+                  <div className="flex flex-wrap gap-2">
+                    {order.status === "pending_confirmation" ? (
+                      <>
+                        <Button
+                          size="sm"
+                          disabled={busyId === order.id}
+                          onClick={() => updateOrder(order.id, "confirmed")}
+                        >
+                          Confirmar Pedido
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busyId === order.id}
+                          onClick={() => updateOrder(order.id, "cancelled")}
+                        >
+                          Recusar / Cancelar
+                        </Button>
+                      </>
+                    ) : null}
+                    {order.status === "confirmed" ? (
+                      <Button
+                        size="sm"
+                        disabled={busyId === order.id}
+                        onClick={() => updateOrder(order.id, "preparing")}
+                      >
+                        Iniciar Preparo
+                      </Button>
+                    ) : null}
+                    {order.status === "preparing" ? (
+                      <Button
+                        size="sm"
+                        disabled={busyId === order.id}
+                        onClick={() => updateOrder(order.id, "ready")}
+                      >
+                        Marcar Pronto
+                      </Button>
+                    ) : null}
+                    {order.status === "ready" ? (
+                      <Button
+                        size="sm"
+                        disabled={busyId === order.id}
+                        onClick={() => updateOrder(order.id, "delivered")}
+                      >
+                        Entregue na Mesa
+                      </Button>
+                    ) : null}
+                  </div>
+                </CardContent>
+              </Card>
+            ))}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}
