@@ -1,19 +1,67 @@
+import Link from "next/link";
 import { redirect } from "next/navigation";
-import { requireTenantContext } from "@/modules/auth";
+import { getServerSession, requireTenantContext } from "@/modules/auth";
 import { listTables } from "@/modules/tables";
 import { getTenantTheme } from "@/modules/tenancy";
 import { assertTenantRole } from "@/shared/security/tenant-context";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/shared/ui/card";
 import { AdminConsole } from "./admin-console";
 
 export const dynamic = "force-dynamic";
 
 export default async function AdminPage() {
+  const user = await getServerSession();
+  if (!user) {
+    redirect("/login");
+  }
+
   let ctx;
   try {
     ctx = await requireTenantContext();
     assertTenantRole(ctx, "manager");
   } catch {
-    redirect("/login");
+    if (user.isMasterAdmin) {
+      redirect("/master");
+    }
+    return (
+      <main
+        id="conteudo-principal"
+        className="mx-auto flex min-h-screen max-w-xl items-center justify-center px-4 py-10"
+      >
+        <Card className="w-full">
+          <CardHeader>
+            <CardTitle>Estabelecimento não vinculado</CardTitle>
+            <CardDescription>
+              Autenticado como <strong>{user.email ?? user.userId}</strong>.
+              Provisione um estabelecimento no <code>/master</code> vinculando
+              este User ID como owner.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4 text-sm text-slate-700">
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
+              <p className="text-xs font-medium text-slate-500">
+                Seu User ID no Neon Auth:
+              </p>
+              <code className="mt-1 block break-all font-mono text-xs text-slate-950">
+                {user.userId}
+              </code>
+            </div>
+            <Link
+              href="/master"
+              className="inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800"
+            >
+              Ir para /master
+            </Link>
+          </CardContent>
+        </Card>
+      </main>
+    );
   }
 
   const [theme, tables] = await Promise.all([

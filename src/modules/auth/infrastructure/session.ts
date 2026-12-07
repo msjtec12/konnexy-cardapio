@@ -58,11 +58,13 @@ export async function getServerSession(): Promise<AuthenticatedUser | null> {
 
   let response: Response;
   try {
-    response = await fetch(`${env.NEON_AUTH_BASE_URL}/get-session`, {
+    const baseUrl = env.NEON_AUTH_BASE_URL.replace(/\/+$/, "");
+    response = await fetch(`${baseUrl}/get-session`, {
       method: "GET",
       headers: {
         cookie: cookieHeader,
         accept: "application/json",
+        origin: new URL(env.NEXT_PUBLIC_APP_URL).origin,
       },
       cache: "no-store",
     });
