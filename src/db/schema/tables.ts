@@ -7,7 +7,7 @@ import {
   uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
-import { tagBindingStatusEnum } from "./enums";
+import { tableSessionStatusEnum, tagBindingStatusEnum } from "./enums";
 import { tenants } from "./tenants";
 
 export const diningTables = pgTable(
@@ -61,5 +61,40 @@ export const tagBindings = pgTable(
       table.externalTagId,
     ),
     index("tag_bindings_tenant_table_idx").on(table.tenantId, table.tableId),
+  ],
+);
+
+/**
+ * Sessões temporárias de atendimento por mesa.
+ * Não substitui `dining_tables.qr_token`: o QR/NFC identifica a mesa, enquanto
+ * `table_sessions` controla a janela autorizada para envio de pedidos e chamados.
+ */
+export const tableSessions = pgTable(
+  "table_sessions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenants.id, { onDelete: "cascade" }),
+    tableId: uuid("table_id")
+      .notNull()
+      .references(() => diningTables.id, { onDelete: "restrict" }),
+    sessionToken: text("session_token").notNull(),
+    status: tableSessionStatusEnum("status").default("open").notNull(),
+    openedByUserId: text("opened_by_user_id").notNull(),
+    closedByUserId: text("closed_by_user_id"),
+    openedAt: timestamp("opened_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (table) => [
+    uniqueIndex("table_sessions_token_uidx").on(table.sessionToken),
+    index("table_sessions_tenant_table_status_idx").on(
+      table.tenantId,
+      table.tableId,
+      table.status,
+    ),
   ],
 );

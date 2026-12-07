@@ -1,17 +1,23 @@
 import { NextResponse } from "next/server";
 import { createPublicInternalOrder } from "@/modules/orders";
+import { readBoundedJsonBody } from "@/shared/http/body-limit";
 import { handleApiError } from "@/shared/http/error-response";
-import { publicOrdersRateLimiter } from "@/shared/security/rate-limit";
+import { assertDistributedRateLimit } from "@/shared/security/distributed-rate-limit";
 
 export async function POST(request: Request) {
   try {
     const clientIp =
       request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "local";
-    publicOrdersRateLimiter.assertAllowed(`orders:${clientIp}`);
+    await assertDistributedRateLimit({
+      key: `orders:${clientIp}`,
+      maxRequests: 20,
+      windowSeconds: 60,
+      fallbackScope: "orders",
+    });
 
-    const body = (await request.json()) as Parameters<
-      typeof createPublicInternalOrder
-    >[0];
+    const body = await readBoundedJsonBody<
+      Parameters<typeof createPublicInternalOrder>[0]
+    >(request);
     const idempotencyKey = request.headers.get("idempotency-key");
 
     const result = await createPublicInternalOrder(body, idempotencyKey);

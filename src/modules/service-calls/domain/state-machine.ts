@@ -19,12 +19,18 @@ export const serviceCallStatuses = [
 
 export type ServiceCallStatus = (typeof serviceCallStatuses)[number];
 
-export const createServiceCallSchema = z.object({
-  tenantSlug: z.string().min(2).max(64),
-  qrToken: z.string().min(8).max(128),
-  callType: z.enum(serviceCallTypes).default("waiter"),
-  note: z.string().max(240).nullable().optional(),
-});
+export const createServiceCallSchema = z
+  .object({
+    tenantSlug: z.string().min(2).max(64),
+    qrToken: z.string().min(8).max(128),
+    sessionToken: z
+      .string()
+      .min(16, "Sessão de atendimento da mesa é obrigatória")
+      .max(128),
+    callType: z.enum(serviceCallTypes).default("waiter"),
+    note: z.string().max(240).nullable().optional(),
+  })
+  .strict();
 
 export type CreateServiceCallInput = z.infer<typeof createServiceCallSchema>;
 

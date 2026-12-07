@@ -29,6 +29,7 @@ interface MenuClientProps {
   tenantName: string;
   tableLabel: string | null;
   qrToken: string | null;
+  sessionToken: string | null;
   categories: PublicCategoryDTO[];
 }
 
@@ -37,8 +38,10 @@ export function MenuClient({
   tenantName,
   tableLabel,
   qrToken,
+  sessionToken,
   categories,
 }: MenuClientProps) {
+  const canTransact = Boolean(qrToken && sessionToken);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedProduct, setSelectedProduct] =
     useState<PublicProductDTO | null>(null);
@@ -129,8 +132,10 @@ export function MenuClient({
   }
 
   async function requestService(callType: "waiter" | "bill") {
-    if (!qrToken) {
-      setErrorMessage("Escaneie o QR Code ou NFC da mesa para solicitar atendimento.");
+    if (!qrToken || !sessionToken) {
+      setErrorMessage(
+        "A mesa precisa estar aberta por um funcionário para solicitar atendimento.",
+      );
       return;
     }
     setBusy(true);
@@ -142,7 +147,7 @@ export function MenuClient({
           "content-type": "application/json",
           "idempotency-key": `call-${crypto.randomUUID()}`,
         },
-        body: JSON.stringify({ tenantSlug, qrToken, callType }),
+        body: JSON.stringify({ tenantSlug, qrToken, sessionToken, callType }),
       });
       if (!response.ok) {
         const data = (await response.json().catch(() => null)) as {
@@ -162,7 +167,7 @@ export function MenuClient({
   }
 
   async function submitOrder() {
-    if (!qrToken || cart.length === 0) return;
+    if (!qrToken || !sessionToken || cart.length === 0) return;
     setBusy(true);
     setErrorMessage(null);
     try {
@@ -175,6 +180,7 @@ export function MenuClient({
         body: JSON.stringify({
           tenantSlug,
           qrToken,
+          sessionToken,
           items: cart.map((item) => ({
             productId: item.productId,
             quantity: item.quantity,
@@ -206,12 +212,14 @@ export function MenuClient({
         <div>
           <h1 className="text-2xl font-bold">{tenantName}</h1>
           <p className="text-sm opacity-80">
-            {tableLabel
-              ? `Atendimento interno · ${tableLabel}`
-              : "Visualização de cardápio (escaneie a mesa para pedir)"}
+            {tableLabel && canTransact
+              ? `Atendimento interno aberto · ${tableLabel}`
+              : tableLabel
+                ? `${tableLabel} — modo consulta (peça a um atendente para abrir a mesa)`
+                : "Modo consulta do cardápio (escaneie a mesa aberta para pedir)"}
           </p>
         </div>
-        {qrToken ? (
+        {canTransact ? (
           <div className="flex gap-2">
             <Button
               variant="outline"
@@ -282,7 +290,7 @@ export function MenuClient({
                     </CardHeader>
                     <CardContent className="flex justify-end">
                       <Button
-                        disabled={!qrToken || busy}
+                        disabled={!canTransact || busy}
                         onClick={() => openProduct(product)}
                         style={{
                           backgroundColor: "var(--brand-primary)",
@@ -361,7 +369,7 @@ export function MenuClient({
         </div>
       ) : null}
 
-      {cart.length > 0 && qrToken ? (
+      {cart.length > 0 && canTransact ? (
         <aside
           aria-label="Resumo do pedido interno"
           className="fixed inset-x-0 bottom-0 border-t border-slate-200 bg-white p-4 shadow-lg"

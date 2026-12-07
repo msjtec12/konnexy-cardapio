@@ -13,8 +13,10 @@ import {
   productAddonGroups,
   products,
   subscriptions,
+  tableSessions,
   tenants,
 } from "@/db/schema";
+import { assertActiveTableSession } from "@/modules/tables";
 import { isSubscriptionOperational } from "@/modules/tenancy";
 import { toCents } from "@/shared/domain/money";
 import { DomainError } from "@/shared/domain/result";
@@ -105,41 +107,70 @@ export async function createPublicInternalOrder(
       sql`SELECT set_config('app.current_tenant_id', ${tenantRow.id}, true)`,
     );
 
-    const [existingIdemp] = await tx
-      .select({
-        requestHash: idempotencyKeys.requestHash,
-        resourceId: idempotencyKeys.resourceId,
+    // Reserva atômica da chave de idempotência para evitar corrida entre envios simultâneos
+    const [reservedKey] = await tx
+      .insert(idempotencyKeys)
+      .values({
+        tenantId: tenantRow.id,
+        scope: "order.create",
+        key: idempotencyKey,
+        requestHash,
+        resourceId: null,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       })
-      .from(idempotencyKeys)
-      .where(
-        and(
-          eq(idempotencyKeys.tenantId, tenantRow.id),
-          eq(idempotencyKeys.scope, "order.create"),
-          eq(idempotencyKeys.key, idempotencyKey),
-        ),
-      )
-      .limit(1);
+      .onConflictDoNothing({
+        target: [
+          idempotencyKeys.tenantId,
+          idempotencyKeys.scope,
+          idempotencyKeys.key,
+        ],
+      })
+      .returning({ id: idempotencyKeys.id });
 
-    if (existingIdemp && existingIdemp.resourceId) {
-      assertMatchingPayloadHash(existingIdemp.requestHash, requestHash);
-      const [existingOrder] = await tx
+    if (!reservedKey) {
+      const [existingIdemp] = await tx
         .select({
-          id: orders.id,
-          status: orders.status,
-          totalCents: orders.totalCents,
+          requestHash: idempotencyKeys.requestHash,
+          resourceId: idempotencyKeys.resourceId,
         })
-        .from(orders)
-        .where(eq(orders.id, existingIdemp.resourceId))
+        .from(idempotencyKeys)
+        .where(
+          and(
+            eq(idempotencyKeys.tenantId, tenantRow.id),
+            eq(idempotencyKeys.scope, "order.create"),
+            eq(idempotencyKeys.key, idempotencyKey),
+          ),
+        )
         .limit(1);
 
-      if (existingOrder) {
-        return {
-          id: existingOrder.id,
-          status: existingOrder.status,
-          totalCents: existingOrder.totalCents,
-          duplicate: true,
-        };
+      if (existingIdemp) {
+        assertMatchingPayloadHash(existingIdemp.requestHash, requestHash);
+        if (existingIdemp.resourceId) {
+          const [existingOrder] = await tx
+            .select({
+              id: orders.id,
+              status: orders.status,
+              totalCents: orders.totalCents,
+            })
+            .from(orders)
+            .where(eq(orders.id, existingIdemp.resourceId))
+            .limit(1);
+
+          if (existingOrder) {
+            return {
+              id: existingOrder.id,
+              status: existingOrder.status,
+              totalCents: existingOrder.totalCents,
+              duplicate: true,
+            };
+          }
+        }
       }
+      throw new DomainError(
+        "IDEMPOTENCY_CONFLICT",
+        "Pedido já está em processamento",
+        409,
+      );
     }
 
     const [table] = await tx
@@ -157,6 +188,29 @@ export async function createPublicInternalOrder(
     if (!table) {
       throw new DomainError("NOT_FOUND", "Mesa inválida ou inativa", 404);
     }
+
+    const [session] = await tx
+      .select({
+        id: tableSessions.id,
+        tenantId: tableSessions.tenantId,
+        tableId: tableSessions.tableId,
+        status: tableSessions.status,
+        expiresAt: tableSessions.expiresAt,
+      })
+      .from(tableSessions)
+      .where(
+        and(
+          eq(tableSessions.tenantId, tenantRow.id),
+          eq(tableSessions.sessionToken, input.sessionToken),
+        ),
+      )
+      .limit(1);
+
+    assertActiveTableSession({
+      session: session ?? null,
+      expectedTenantId: tenantRow.id,
+      expectedTableId: table.id,
+    });
 
     const productIds = Array.from(
       new Set(input.items.map((item) => item.productId)),
@@ -289,6 +343,7 @@ export async function createPublicInternalOrder(
       .values({
         tenantId: tenantRow.id,
         tableId: table.id,
+        tableSessionId: session!.id,
         status: "pending_confirmation",
         subtotalCents: totals.subtotalCents,
         totalCents: totals.totalCents,
@@ -333,14 +388,10 @@ export async function createPublicInternalOrder(
       }
     }
 
-    await tx.insert(idempotencyKeys).values({
-      tenantId: tenantRow.id,
-      scope: "order.create",
-      key: idempotencyKey,
-      requestHash,
-      resourceId: createdOrder.id,
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-    });
+    await tx
+      .update(idempotencyKeys)
+      .set({ resourceId: createdOrder.id })
+      .where(eq(idempotencyKeys.id, reservedKey.id));
 
     await tx.insert(auditLogs).values({
       tenantId: tenantRow.id,

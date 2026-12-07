@@ -77,4 +77,55 @@ test.describe("Konnexy Menu — Validação E2E e Segurança", () => {
     });
     expect(response.status()).toBe(400);
   });
+
+  test("rejeita tentativa de manipulação de preço em pedido público (400)", async ({
+    request,
+  }) => {
+    const response = await request.post("/api/v1/public/orders", {
+      headers: { "idempotency-key": "e2e-tamper-price-test-123456" },
+      data: {
+        tenantSlug: "teste",
+        qrToken: "token_mesa_valido_1234",
+        sessionToken: "sessao_mesa_valida_12345678",
+        totalCents: 1,
+        items: [
+          {
+            productId: "11111111-1111-4111-8111-111111111111",
+            quantity: 1,
+            priceCents: 1,
+          },
+        ],
+      },
+    });
+    expect(response.status()).toBe(400);
+  });
+
+  test("rejeita payload acima de 32KB em pedido público (413)", async ({
+    request,
+  }) => {
+    const response = await request.post("/api/v1/public/orders", {
+      headers: {
+        "content-type": "application/json",
+        "idempotency-key": "e2e-oversized-payload-123456",
+      },
+      data: JSON.stringify({ padding: "a".repeat(40_000) }),
+    });
+    expect(response.status()).toBe(413);
+  });
+
+  test("rejeita acesso não autenticado à API master (/api/v1/master/tenants -> 401)", async ({
+    request,
+  }) => {
+    const response = await request.get("/api/v1/master/tenants");
+    expect(response.status()).toBe(401);
+  });
+
+  test("rejeita webhook Konnexy Tag sem assinatura HMAC (401)", async ({
+    request,
+  }) => {
+    const response = await request.post("/api/v1/integrations/tag/events", {
+      data: { contractVersion: "1.0" },
+    });
+    expect(response.status()).toBe(401);
+  });
 });

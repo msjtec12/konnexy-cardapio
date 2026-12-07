@@ -7,8 +7,10 @@ import {
   idempotencyKeys,
   serviceCalls,
   subscriptions,
+  tableSessions,
   tenants,
 } from "@/db/schema";
+import { assertActiveTableSession } from "@/modules/tables";
 import { isSubscriptionOperational } from "@/modules/tenancy";
 import { DomainError } from "@/shared/domain/result";
 import {
@@ -82,36 +84,65 @@ export async function createPublicServiceCall(
       sql`SELECT set_config('app.current_tenant_id', ${tenantRow.id}, true)`,
     );
 
-    const [existingIdemp] = await tx
-      .select({
-        requestHash: idempotencyKeys.requestHash,
-        resourceId: idempotencyKeys.resourceId,
+    // Reserva atômica da chave de idempotência para evitar corrida entre requisições simultâneas
+    const [reservedKey] = await tx
+      .insert(idempotencyKeys)
+      .values({
+        tenantId: tenantRow.id,
+        scope: "service_call.create",
+        key: idempotencyKey,
+        requestHash,
+        resourceId: null,
+        expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
       })
-      .from(idempotencyKeys)
-      .where(
-        and(
-          eq(idempotencyKeys.tenantId, tenantRow.id),
-          eq(idempotencyKeys.scope, "service_call.create"),
-          eq(idempotencyKeys.key, idempotencyKey),
-        ),
-      )
-      .limit(1);
+      .onConflictDoNothing({
+        target: [
+          idempotencyKeys.tenantId,
+          idempotencyKeys.scope,
+          idempotencyKeys.key,
+        ],
+      })
+      .returning({ id: idempotencyKeys.id });
 
-    if (existingIdemp && existingIdemp.resourceId) {
-      assertMatchingPayloadHash(existingIdemp.requestHash, requestHash);
-      const [existingCall] = await tx
-        .select({ id: serviceCalls.id, status: serviceCalls.status })
-        .from(serviceCalls)
-        .where(eq(serviceCalls.id, existingIdemp.resourceId))
+    if (!reservedKey) {
+      const [existingIdemp] = await tx
+        .select({
+          requestHash: idempotencyKeys.requestHash,
+          resourceId: idempotencyKeys.resourceId,
+        })
+        .from(idempotencyKeys)
+        .where(
+          and(
+            eq(idempotencyKeys.tenantId, tenantRow.id),
+            eq(idempotencyKeys.scope, "service_call.create"),
+            eq(idempotencyKeys.key, idempotencyKey),
+          ),
+        )
         .limit(1);
 
-      if (existingCall) {
-        return {
-          id: existingCall.id,
-          status: existingCall.status,
-          duplicate: true,
-        };
+      if (existingIdemp) {
+        assertMatchingPayloadHash(existingIdemp.requestHash, requestHash);
+        if (existingIdemp.resourceId) {
+          const [existingCall] = await tx
+            .select({ id: serviceCalls.id, status: serviceCalls.status })
+            .from(serviceCalls)
+            .where(eq(serviceCalls.id, existingIdemp.resourceId))
+            .limit(1);
+
+          if (existingCall) {
+            return {
+              id: existingCall.id,
+              status: existingCall.status,
+              duplicate: true,
+            };
+          }
+        }
       }
+      throw new DomainError(
+        "IDEMPOTENCY_CONFLICT",
+        "Solicitação já está em processamento",
+        409,
+      );
     }
 
     const [table] = await tx
@@ -134,11 +165,35 @@ export async function createPublicServiceCall(
       );
     }
 
+    const [session] = await tx
+      .select({
+        id: tableSessions.id,
+        tenantId: tableSessions.tenantId,
+        tableId: tableSessions.tableId,
+        status: tableSessions.status,
+        expiresAt: tableSessions.expiresAt,
+      })
+      .from(tableSessions)
+      .where(
+        and(
+          eq(tableSessions.tenantId, tenantRow.id),
+          eq(tableSessions.sessionToken, input.sessionToken),
+        ),
+      )
+      .limit(1);
+
+    assertActiveTableSession({
+      session: session ?? null,
+      expectedTenantId: tenantRow.id,
+      expectedTableId: table.id,
+    });
+
     const [created] = await tx
       .insert(serviceCalls)
       .values({
         tenantId: tenantRow.id,
         tableId: table.id,
+        tableSessionId: session!.id,
         callType: input.callType,
         note: input.note ?? null,
         status: "open",
@@ -154,14 +209,10 @@ export async function createPublicServiceCall(
       );
     }
 
-    await tx.insert(idempotencyKeys).values({
-      tenantId: tenantRow.id,
-      scope: "service_call.create",
-      key: idempotencyKey,
-      requestHash,
-      resourceId: created.id,
-      expiresAt: new Date(Date.now() + 24 * 60 * 60 * 1000),
-    });
+    await tx
+      .update(idempotencyKeys)
+      .set({ resourceId: created.id })
+      .where(eq(idempotencyKeys.id, reservedKey.id));
 
     return {
       id: created.id,

@@ -16,7 +16,7 @@ import {
   serviceCallTypeEnum,
 } from "./enums";
 import { products } from "./catalog";
-import { diningTables } from "./tables";
+import { diningTables, tableSessions } from "./tables";
 import { tenants } from "./tenants";
 
 export const serviceCalls = pgTable(
@@ -29,6 +29,9 @@ export const serviceCalls = pgTable(
     tableId: uuid("table_id")
       .notNull()
       .references(() => diningTables.id, { onDelete: "restrict" }),
+    tableSessionId: uuid("table_session_id").references(() => tableSessions.id, {
+      onDelete: "restrict",
+    }),
     callType: serviceCallTypeEnum("call_type").default("waiter").notNull(),
     note: text("note"),
     status: serviceCallStatusEnum("status").default("open").notNull(),
@@ -58,6 +61,9 @@ export const orders = pgTable(
     tableId: uuid("table_id")
       .notNull()
       .references(() => diningTables.id, { onDelete: "restrict" }),
+    tableSessionId: uuid("table_session_id").references(() => tableSessions.id, {
+      onDelete: "restrict",
+    }),
     status: orderStatusEnum("status")
       .default("pending_confirmation")
       .notNull(),
@@ -191,4 +197,20 @@ export const auditLogs = pgTable(
   (table) => [
     index("audit_logs_tenant_created_idx").on(table.tenantId, table.createdAt),
   ],
+);
+
+/**
+ * Buckets distribuídos de rate limiting em PostgreSQL (compatível com Vercel Serverless
+ * sem custo de infraestrutura externa).
+ */
+export const rateLimitBuckets = pgTable(
+  "rate_limit_buckets",
+  {
+    key: text("key").primaryKey(),
+    count: integer("count").notNull(),
+    windowResetAt: timestamp("window_reset_at", {
+      withTimezone: true,
+    }).notNull(),
+  },
+  (table) => [index("rate_limit_buckets_reset_idx").on(table.windowResetAt)],
 );

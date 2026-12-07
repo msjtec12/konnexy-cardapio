@@ -3,6 +3,7 @@
 import { useState } from "react";
 import type { OperationalOrderDTO } from "@/modules/orders";
 import type { ServiceCallDTO } from "@/modules/service-calls";
+import type { DiningTableDTO, TableSessionDTO } from "@/modules/tables";
 import { formatCentsBRL, toCents } from "@/shared/domain/money";
 import { Badge } from "@/shared/ui/badge";
 import { Button } from "@/shared/ui/button";
@@ -17,18 +18,27 @@ import {
 interface OpsBoardProps {
   initialOrders: OperationalOrderDTO[];
   initialCalls: ServiceCallDTO[];
+  initialTables: DiningTableDTO[];
+  initialSessions: TableSessionDTO[];
 }
 
-export function OpsBoard({ initialOrders, initialCalls }: OpsBoardProps) {
+export function OpsBoard({
+  initialOrders,
+  initialCalls,
+  initialTables,
+  initialSessions,
+}: OpsBoardProps) {
   const [orders, setOrders] = useState(initialOrders);
   const [calls, setCalls] = useState(initialCalls);
+  const [sessions, setSessions] = useState(initialSessions);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   async function refreshAll() {
-    const [ordersRes, callsRes] = await Promise.all([
+    const [ordersRes, callsRes, sessionsRes] = await Promise.all([
       fetch("/api/v1/ops/orders", { cache: "no-store" }),
       fetch("/api/v1/ops/service-calls", { cache: "no-store" }),
+      fetch("/api/v1/ops/table-sessions", { cache: "no-store" }),
     ]);
     if (ordersRes.ok) {
       const data = (await ordersRes.json()) as { orders: OperationalOrderDTO[] };
@@ -37,6 +47,46 @@ export function OpsBoard({ initialOrders, initialCalls }: OpsBoardProps) {
     if (callsRes.ok) {
       const data = (await callsRes.json()) as { calls: ServiceCallDTO[] };
       setCalls(data.calls);
+    }
+    if (sessionsRes.ok) {
+      const data = (await sessionsRes.json()) as {
+        sessions: TableSessionDTO[];
+      };
+      setSessions(data.sessions);
+    }
+  }
+
+  async function openSession(tableId: string) {
+    setBusyId(tableId);
+    setFeedback(null);
+    try {
+      const res = await fetch("/api/v1/ops/table-sessions", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tableId, ttlMinutes: 180 }),
+      });
+      if (res.ok) {
+        setFeedback("Sessão de atendimento aberta para a mesa.");
+        await refreshAll();
+      }
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function closeSession(sessionId: string) {
+    setBusyId(sessionId);
+    setFeedback(null);
+    try {
+      const res = await fetch(`/api/v1/ops/table-sessions/${sessionId}`, {
+        method: "PATCH",
+      });
+      if (res.ok) {
+        setFeedback("Sessão da mesa encerrada. Novos pedidos bloqueados.");
+        await refreshAll();
+      }
+    } finally {
+      setBusyId(null);
     }
   }
 
@@ -109,6 +159,62 @@ export function OpsBoard({ initialOrders, initialCalls }: OpsBoardProps) {
           </p>
         ) : null}
       </div>
+
+      <section aria-labelledby="ops-sessions-heading" className="space-y-3">
+        <h2
+          id="ops-sessions-heading"
+          className="text-lg font-semibold text-slate-950"
+        >
+          Sessões de Mesas ({sessions.length} aberta(s))
+        </h2>
+        {initialTables.length === 0 ? (
+          <p className="text-sm text-slate-600">
+            Cadastre mesas em /admin para controlar sessões de atendimento.
+          </p>
+        ) : (
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {initialTables.map((table) => {
+              const activeSession = sessions.find(
+                (s) => s.tableId === table.id,
+              );
+              return (
+                <Card key={table.id}>
+                  <CardHeader className="pb-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <CardTitle>
+                        {table.label} ({table.code})
+                      </CardTitle>
+                      <Badge variant={activeSession ? "success" : "secondary"}>
+                        {activeSession ? "Aberta" : "Fechada"}
+                      </Badge>
+                    </div>
+                  </CardHeader>
+                  <CardContent>
+                    {activeSession ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        disabled={busyId === activeSession.id}
+                        onClick={() => closeSession(activeSession.id)}
+                      >
+                        Encerrar Mesa
+                      </Button>
+                    ) : (
+                      <Button
+                        size="sm"
+                        disabled={busyId === table.id || !table.isActive}
+                        onClick={() => openSession(table.id)}
+                      >
+                        Abrir Mesa
+                      </Button>
+                    )}
+                  </CardContent>
+                </Card>
+              );
+            })}
+          </div>
+        )}
+      </section>
 
       <section aria-labelledby="ops-calls-heading" className="space-y-3">
         <h2

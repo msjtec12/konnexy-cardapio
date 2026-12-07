@@ -15,6 +15,20 @@
       "when": 1796658424959,
       "tag": "0001_enable_multi_tenant_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796675582473,
+      "tag": "0002_phase6_table_sessions_and_rate_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796675586879,
+      "tag": "0003_phase6_rls_and_composite_fks",
+      "breakpoints": true
     }
   ]
 }

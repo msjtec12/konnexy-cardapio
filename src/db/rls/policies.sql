@@ -22,6 +22,7 @@ DECLARE
     'product_addon_groups',
     'dining_tables',
     'tag_bindings',
+    'table_sessions',
     'service_calls',
     'orders',
     'order_items',

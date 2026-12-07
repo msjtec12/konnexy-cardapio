@@ -1,10 +1,15 @@
 import "server-only";
-import { Pool } from "@neondatabase/serverless";
+import { neonConfig, Pool } from "@neondatabase/serverless";
 import { sql } from "drizzle-orm";
 import { drizzle, type NeonDatabase } from "drizzle-orm/neon-serverless";
+import ws from "ws";
 import { getServerEnv } from "@/shared/config/env";
 import { uuidSchema } from "@/shared/security/tenant-context";
 import * as schema from "./schema";
+
+if (typeof WebSocket === "undefined") {
+  neonConfig.webSocketConstructor = ws;
+}
 
 export type Database = NeonDatabase<typeof schema>;
 
