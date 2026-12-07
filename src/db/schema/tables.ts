@@ -80,6 +80,7 @@ export const tableSessions = pgTable(
       .notNull()
       .references(() => diningTables.id, { onDelete: "restrict" }),
     sessionToken: text("session_token").notNull(),
+    confirmationCode: text("confirmation_code").default("000000").notNull(),
     status: tableSessionStatusEnum("status").default("open").notNull(),
     openedByUserId: text("opened_by_user_id").notNull(),
     closedByUserId: text("closed_by_user_id"),

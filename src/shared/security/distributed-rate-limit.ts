@@ -1,6 +1,7 @@
 import "server-only";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
+import { getPublicAppEnv } from "@/shared/config/env";
 import { DomainError } from "@/shared/domain/result";
 import {
   publicOrdersRateLimiter,
@@ -9,7 +10,8 @@ import {
 
 /**
  * Rate limiting distribuído via PostgreSQL (Neon) usando UPSERT atômico.
- * Compatível com Vercel Serverless sem custo de infraestrutura externa (Redis).
+ * Em produção (`APP_ENV=production`), NUNCA faz fallback silencioso em memória:
+ * falha fechada (503) para preservar proteção distribuída.
  */
 export async function assertDistributedRateLimit(params: {
   key: string;
@@ -49,7 +51,22 @@ export async function assertDistributedRateLimit(params: {
     if (error instanceof DomainError) {
       throw error;
     }
-    // Fallback em memória caso a tabela ainda não tenha sido migrada no ambiente local
+
+    if (getPublicAppEnv() === "production") {
+      console.error(
+        "[konnexy-menu] Falha no rate limit distribuído em produção (fail-closed):",
+        error,
+      );
+      throw new DomainError(
+        "INTERNAL_ERROR",
+        "Serviço de proteção de taxa indisponível no momento. Tente novamente em instantes.",
+        503,
+      );
+    }
+
+    console.warn(
+      "[konnexy-menu] Rate limit distribuído indisponível fora de produção; usando fallback em memória.",
+    );
     if (fallbackScope === "orders") {
       publicOrdersRateLimiter.assertAllowed(key);
     } else {

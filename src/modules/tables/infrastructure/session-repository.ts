@@ -1,15 +1,26 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, desc, eq, gt } from "drizzle-orm";
-import { withTenantTransaction } from "@/db/client";
-import { auditLogs, diningTables, tableSessions } from "@/db/schema";
+import { and, desc, eq, gt, sql } from "drizzle-orm";
+import { getDb, withTenantTransaction } from "@/db/client";
+import {
+  auditLogs,
+  diningTables,
+  subscriptions,
+  tableSessions,
+  tenants,
+} from "@/db/schema";
+import { isSubscriptionOperational } from "@/modules/tenancy";
 import { DomainError } from "@/shared/domain/result";
 import {
   assertTenantRole,
   type TenantContext,
 } from "@/shared/security/tenant-context";
 import {
+  claimTableSessionSchema,
+  generateTableConfirmationCode,
   openTableSessionSchema,
+  verifyTableConfirmationCode,
+  type ClaimTableSessionInput,
   type OpenTableSessionInput,
   type TableSessionDTO,
 } from "../domain/session";
@@ -64,6 +75,7 @@ export async function openTableSession(
       );
 
     const sessionToken = randomBytes(24).toString("base64url");
+    const confirmationCode = generateTableConfirmationCode();
     const expiresAt = new Date(now.getTime() + input.ttlMinutes * 60_000);
 
     const [created] = await tx
@@ -72,6 +84,7 @@ export async function openTableSession(
         tenantId: ctx.tenantId,
         tableId: table.id,
         sessionToken,
+        confirmationCode,
         status: "open",
         openedByUserId: ctx.userId,
         openedAt: now,
@@ -107,6 +120,7 @@ export async function openTableSession(
       tableCode: table.code,
       tableLabel: table.label,
       sessionToken: created.sessionToken,
+      confirmationCode: created.confirmationCode,
       status: created.status,
       openedAt: created.openedAt.toISOString(),
       expiresAt: created.expiresAt.toISOString(),
@@ -174,6 +188,7 @@ export async function listOpenTableSessions(
         tableCode: diningTables.code,
         tableLabel: diningTables.label,
         sessionToken: tableSessions.sessionToken,
+        confirmationCode: tableSessions.confirmationCode,
         status: tableSessions.status,
         openedAt: tableSessions.openedAt,
         expiresAt: tableSessions.expiresAt,
@@ -197,6 +212,7 @@ export async function listOpenTableSessions(
       tableCode: row.tableCode,
       tableLabel: row.tableLabel,
       sessionToken: row.sessionToken,
+      confirmationCode: row.confirmationCode,
       status: row.status,
       openedAt: row.openedAt.toISOString(),
       expiresAt: row.expiresAt.toISOString(),
@@ -205,18 +221,18 @@ export async function listOpenTableSessions(
   });
 }
 
-export async function resolveOpenSessionForTable(
+/**
+ * Verifica apenas se a mesa possui sessão aberta (NUNCA expõe sessionToken
+ * nem confirmationCode no HTML público, evitando abuso por QR Code fotografado).
+ */
+export async function hasOpenSessionForTable(
   tenantId: string,
   tableId: string,
-): Promise<{ id: string; sessionToken: string; expiresAt: string } | null> {
+): Promise<boolean> {
   return withTenantTransaction(tenantId, async (tx) => {
     const now = new Date();
     const [session] = await tx
-      .select({
-        id: tableSessions.id,
-        sessionToken: tableSessions.sessionToken,
-        expiresAt: tableSessions.expiresAt,
-      })
+      .select({ id: tableSessions.id })
       .from(tableSessions)
       .where(
         and(
@@ -226,12 +242,112 @@ export async function resolveOpenSessionForTable(
           gt(tableSessions.expiresAt, now),
         ),
       )
+      .limit(1);
+
+    return Boolean(session);
+  });
+}
+
+/**
+ * Emite a autorização temporária individual somente após validar o código de
+ * confirmação de 6 dígitos da sessão aberta na mesa.
+ */
+export async function claimTableSession(
+  rawInput: ClaimTableSessionInput,
+): Promise<{ sessionToken: string; expiresAt: string }> {
+  const input = claimTableSessionSchema.parse(rawInput);
+  const db = getDb();
+
+  return db.transaction(async (tx) => {
+    const [tenantRow] = await tx
+      .select({
+        id: tenants.id,
+        status: tenants.status,
+        subscriptionStatus: subscriptions.status,
+      })
+      .from(tenants)
+      .leftJoin(subscriptions, eq(subscriptions.tenantId, tenants.id))
+      .where(eq(tenants.slug, input.tenantSlug))
+      .limit(1);
+
+    if (!tenantRow) {
+      throw new DomainError("NOT_FOUND", "Estabelecimento não encontrado", 404);
+    }
+
+    if (
+      !isSubscriptionOperational(
+        tenantRow.status,
+        tenantRow.subscriptionStatus ?? "suspended",
+      )
+    ) {
+      throw new DomainError(
+        "TENANT_SUSPENDED",
+        "Estabelecimento temporariamente indisponível",
+        403,
+      );
+    }
+
+    await tx.execute(
+      sql`SELECT set_config('app.current_tenant_id', ${tenantRow.id}, true)`,
+    );
+
+    const [table] = await tx
+      .select({ id: diningTables.id })
+      .from(diningTables)
+      .where(
+        and(
+          eq(diningTables.tenantId, tenantRow.id),
+          eq(diningTables.qrToken, input.qrToken),
+          eq(diningTables.isActive, true),
+        ),
+      )
+      .limit(1);
+
+    if (!table) {
+      throw new DomainError("NOT_FOUND", "Mesa inválida ou inativa", 404);
+    }
+
+    const now = new Date();
+    const [session] = await tx
+      .select({
+        sessionToken: tableSessions.sessionToken,
+        confirmationCode: tableSessions.confirmationCode,
+        expiresAt: tableSessions.expiresAt,
+      })
+      .from(tableSessions)
+      .where(
+        and(
+          eq(tableSessions.tenantId, tenantRow.id),
+          eq(tableSessions.tableId, table.id),
+          eq(tableSessions.status, "open"),
+          gt(tableSessions.expiresAt, now),
+        ),
+      )
       .orderBy(desc(tableSessions.openedAt))
       .limit(1);
 
-    if (!session) return null;
+    if (!session) {
+      throw new DomainError(
+        "FORBIDDEN",
+        "Mesa sem sessão aberta. Solicite a abertura a um funcionário.",
+        403,
+      );
+    }
+
+    if (
+      !verifyTableConfirmationCode(
+        session.confirmationCode,
+        input.confirmationCode,
+      )
+    ) {
+      throw new DomainError(
+        "UNAUTHORIZED",
+        "Código de confirmação da mesa inválido",
+        401,
+      );
+    }
+
     return {
-      id: session.id,
       sessionToken: session.sessionToken,
       expiresAt: session.expiresAt.toISOString(),
     };

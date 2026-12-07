@@ -29,6 +29,13 @@
       "when": 1796675586879,
       "tag": "0003_phase6_rls_and_composite_fks",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796676681516,
+      "tag": "0004_phase6_session_confirmation_code",
+      "breakpoints": true
     }
   ]
 }

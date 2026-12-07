@@ -189,16 +189,22 @@ export function OpsBoard({
                       </Badge>
                     </div>
                   </CardHeader>
-                  <CardContent>
+                  <CardContent className="space-y-2">
                     {activeSession ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={busyId === activeSession.id}
-                        onClick={() => closeSession(activeSession.id)}
-                      >
-                        Encerrar Mesa
-                      </Button>
+                      <>
+                        <p className="rounded-md bg-slate-100 px-2.5 py-1.5 font-mono text-xs text-slate-900">
+                          Código da mesa:{" "}
+                          <strong>{activeSession.confirmationCode}</strong>
+                        </p>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={busyId === activeSession.id}
+                          onClick={() => closeSession(activeSession.id)}
+                        >
+                          Encerrar Mesa
+                        </Button>
+                      </>
                     ) : (
                       <Button
                         size="sm"

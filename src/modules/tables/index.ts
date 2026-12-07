@@ -9,9 +9,13 @@ export {
 export {
   tableSessionStatuses,
   openTableSessionSchema,
+  claimTableSessionSchema,
+  generateTableConfirmationCode,
+  verifyTableConfirmationCode,
   assertActiveTableSession,
   type TableSessionStatus,
   type OpenTableSessionInput,
+  type ClaimTableSessionInput,
   type TableSessionDTO,
 } from "./domain/session";
 
@@ -26,5 +30,6 @@ export {
   openTableSession,
   closeTableSession,
   listOpenTableSessions,
-  resolveOpenSessionForTable,
+  hasOpenSessionForTable,
+  claimTableSession,
 } from "./infrastructure/session-repository";

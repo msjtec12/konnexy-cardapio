@@ -29,7 +29,7 @@ interface MenuClientProps {
   tenantName: string;
   tableLabel: string | null;
   qrToken: string | null;
-  sessionToken: string | null;
+  hasOpenSession: boolean;
   categories: PublicCategoryDTO[];
 }
 
@@ -38,9 +38,11 @@ export function MenuClient({
   tenantName,
   tableLabel,
   qrToken,
-  sessionToken,
+  hasOpenSession,
   categories,
 }: MenuClientProps) {
+  const [sessionToken, setSessionToken] = useState<string | null>(null);
+  const [confirmationCode, setConfirmationCode] = useState("");
   const canTransact = Boolean(qrToken && sessionToken);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [selectedProduct, setSelectedProduct] =
@@ -129,6 +131,39 @@ export function MenuClient({
     }
     setErrorMessage(null);
     addToCart(selectedProduct, chosen);
+  }
+
+  async function claimSession() {
+    if (!qrToken) return;
+    setBusy(true);
+    setErrorMessage(null);
+    setStatusMessage(null);
+    try {
+      const response = await fetch("/api/v1/public/table-sessions/claim", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          tenantSlug,
+          qrToken,
+          confirmationCode: confirmationCode.trim(),
+        }),
+      });
+      const data = (await response.json().catch(() => null)) as {
+        sessionToken?: string;
+        error?: { message?: string };
+      } | null;
+      if (!response.ok || !data?.sessionToken) {
+        setErrorMessage(
+          data?.error?.message ?? "Código de confirmação da mesa inválido.",
+        );
+        return;
+      }
+      setSessionToken(data.sessionToken);
+      setConfirmationCode("");
+      setStatusMessage("Mesa autorizada! Você já pode fazer pedidos e chamar atendimento.");
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function requestService(callType: "waiter" | "bill") {
@@ -240,6 +275,35 @@ export function MenuClient({
       </header>
 
       <div aria-live="polite" className="mb-4 space-y-2">
+        {qrToken && hasOpenSession && !sessionToken ? (
+          <div className="rounded-xl border border-slate-300 bg-white p-4 text-slate-950 shadow-xs">
+            <p className="text-sm font-semibold">
+              Desbloquear pedidos desta mesa
+            </p>
+            <p className="mt-1 text-xs text-slate-600">
+              Informe o código de 6 dígitos fornecido pelo atendente ao abrir a
+              mesa.
+            </p>
+            <div className="mt-3 flex gap-2">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                aria-label="Código de confirmação da mesa"
+                placeholder="000000"
+                value={confirmationCode}
+                onChange={(e) => setConfirmationCode(e.target.value)}
+                className="min-h-11 w-36 rounded-lg border border-slate-300 px-3 font-mono text-base tracking-widest text-slate-950"
+              />
+              <Button
+                disabled={busy || confirmationCode.trim().length !== 6}
+                onClick={claimSession}
+              >
+                Confirmar mesa
+              </Button>
+            </div>
+          </div>
+        ) : null}
         {statusMessage ? (
           <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
             {statusMessage}

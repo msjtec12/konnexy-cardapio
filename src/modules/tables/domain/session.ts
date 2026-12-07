@@ -1,3 +1,4 @@
+import { randomInt, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { DomainError } from "@/shared/domain/result";
 
@@ -13,16 +14,44 @@ export const openTableSessionSchema = z
 
 export type OpenTableSessionInput = z.infer<typeof openTableSessionSchema>;
 
+export const claimTableSessionSchema = z
+  .object({
+    tenantSlug: z.string().min(2).max(64),
+    qrToken: z.string().min(8).max(128),
+    confirmationCode: z
+      .string()
+      .trim()
+      .regex(/^\d{6}$/, "Código de confirmação da mesa deve ter 6 dígitos"),
+  })
+  .strict();
+
+export type ClaimTableSessionInput = z.infer<typeof claimTableSessionSchema>;
+
 export interface TableSessionDTO {
   readonly id: string;
   readonly tableId: string;
   readonly tableCode: string;
   readonly tableLabel: string;
   readonly sessionToken: string;
+  readonly confirmationCode: string;
   readonly status: TableSessionStatus;
   readonly openedAt: string;
   readonly expiresAt: string;
   readonly closedAt: string | null;
+}
+
+export function generateTableConfirmationCode(): string {
+  return String(randomInt(100_000, 1_000_000));
+}
+
+export function verifyTableConfirmationCode(
+  expected: string,
+  provided: string,
+): boolean {
+  const a = Buffer.from(expected, "utf8");
+  const b = Buffer.from(provided.trim(), "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
 }
 
 /**
