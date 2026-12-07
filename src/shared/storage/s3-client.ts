@@ -123,7 +123,7 @@ function hmacSha256(key: Buffer | string, data: string): Buffer {
   return createHmac("sha256", key).update(data).digest();
 }
 
-function signS3Request(params: {
+export function signS3Request(params: {
   method: "PUT" | "DELETE";
   url: URL;
   region: string;
@@ -131,8 +131,9 @@ function signS3Request(params: {
   secretAccessKey: string;
   payloadHash: string;
   contentType?: string;
+  now?: Date;
 }): Record<string, string> {
-  const now = new Date();
+  const now = params.now ?? new Date();
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const dateStamp = amzDate.slice(0, 8);
   const host = params.url.host;

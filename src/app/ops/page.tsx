@@ -1,7 +1,10 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getServerSession, requireTenantContext } from "@/modules/auth";
-import { listOperationalOrders } from "@/modules/orders";
+import {
+  listOperationalOrders,
+  listRecentOrderHistory,
+} from "@/modules/orders";
 import { listActiveServiceCalls } from "@/modules/service-calls";
 import { listOpenTableSessions, listTables } from "@/modules/tables";
 import {
@@ -76,11 +79,12 @@ export default async function OpsPage() {
     );
   }
 
-  const [orders, calls, tables, sessions] = await Promise.all([
+  const [orders, calls, tables, sessions, history] = await Promise.all([
     listOperationalOrders(ctx),
     listActiveServiceCalls(ctx),
     listTables(ctx),
     listOpenTableSessions(ctx),
+    listRecentOrderHistory(ctx),
   ]);
 
   return (
@@ -93,6 +97,7 @@ export default async function OpsPage() {
         initialCalls={calls}
         initialTables={tables}
         initialSessions={sessions}
+        initialHistory={history}
       />
     </main>
   );

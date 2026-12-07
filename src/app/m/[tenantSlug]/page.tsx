@@ -66,6 +66,9 @@ export default async function PublicMenuPage(props: {
       <MenuClient
         tenantSlug={tenant.slug}
         tenantName={tenant.name}
+        logoUrl={tenant.theme.logoUrl}
+        bannerUrl={tenant.theme.bannerUrl}
+        layoutMode={tenant.theme.layoutMode}
         tableLabel={table ? `${table.label} (${table.code})` : null}
         qrToken={table ? table.qrToken : null}
         hasOpenSession={hasOpenSession}

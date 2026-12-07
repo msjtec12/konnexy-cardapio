@@ -515,6 +515,47 @@ export async function listOperationalOrders(
   });
 }
 
+export async function listRecentOrderHistory(
+  ctx: TenantContext,
+): Promise<
+  Array<{
+    readonly id: string;
+    readonly tableCode: string;
+    readonly tableLabel: string;
+    readonly status: OrderStatus;
+    readonly totalCents: number;
+    readonly updatedAt: string;
+  }>
+> {
+  assertTenantRole(ctx, "staff");
+  return withTenantTransaction(ctx.tenantId, async (tx) => {
+    const rows = await tx
+      .select({
+        id: orders.id,
+        tableCode: diningTables.code,
+        tableLabel: diningTables.label,
+        status: orders.status,
+        totalCents: orders.totalCents,
+        updatedAt: orders.updatedAt,
+      })
+      .from(orders)
+      .innerJoin(diningTables, eq(diningTables.id, orders.tableId))
+      .where(
+        and(
+          eq(orders.tenantId, ctx.tenantId),
+          inArray(orders.status, ["delivered", "cancelled"]),
+        ),
+      )
+      .orderBy(desc(orders.updatedAt))
+      .limit(25);
+
+    return rows.map((r) => ({
+      ...r,
+      updatedAt: r.updatedAt.toISOString(),
+    }));
+  });
+}
+
 export async function transitionOrderStatus(
   ctx: TenantContext,
   orderId: string,

@@ -1,5 +1,5 @@
 import "server-only";
-import { and, count, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withTenantTransaction } from "@/db/client";
 import { auditLogs, tenantMemberships, tenants } from "@/db/schema";
@@ -155,18 +155,18 @@ export async function updateTeamMember(
         (input.role !== undefined && input.role !== "owner"));
 
     if (willLoseOwner) {
-      const [ownerCountRow] = await tx
-        .select({ total: count() })
-        .from(tenantMemberships)
-        .where(
-          and(
-            eq(tenantMemberships.tenantId, ctx.tenantId),
-            eq(tenantMemberships.role, "owner"),
-            eq(tenantMemberships.isActive, true),
-          ),
-        );
+      // Lock FOR UPDATE em todos os owners ativos do tenant para impedir condição
+      // de corrida quando dois proprietários tentam se revogar simultaneamente.
+      const lockedOwners = await tx.execute<{ id: string }>(sql`
+        SELECT id
+        FROM tenant_memberships
+        WHERE tenant_id = ${ctx.tenantId}
+          AND role = 'owner'
+          AND is_active = true
+        FOR UPDATE
+      `);
 
-      if ((ownerCountRow?.total ?? 0) <= 1) {
+      if (lockedOwners.rows.length <= 1) {
         throw new DomainError(
           "FORBIDDEN",
           "Não é permitido remover ou rebaixar o último proprietário (owner) ativo do estabelecimento.",

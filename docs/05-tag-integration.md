@@ -60,3 +60,17 @@ Eventos suportados na v1:
 1. Alterações compatíveis (novos campos opcionais) mantêm a versão major (`1.x`).
 2. Alterações incompatíveis exigem nova versão de contrato (`2.0`) e nova rota (`/api/v2/...`), mantendo `v1` operacional até janela de migração documentada.
 3. Toda alteração no contrato exige atualização deste documento e execução da suíte de testes de contrato em `src/modules/tag-integration/`.
+
+---
+
+## 5. Procedimento Comercial de Configuração das Plaquinhas (NFC / QR Code)
+
+1. **Cadastrar as mesas no Konnexy Menu (`/admin` → Mesas & QR):** cada mesa recebe um código (`M01`, `M02`, ...) e um `qrToken` criptográfico imutável.
+2. **Gravar a plaquinha física no Konnexy Tag:** apontar o redirecionamento NFC/QR da plaquinha para:
+   - `https://<dominio-menu>/t/<externalTagId>`
+3. **Sincronizar o vínculo via webhook assinado v1.0 (`tag.bound`):** o Konnexy Tag (ou script operacional com `KONNEXY_TAG_WEBHOOK_SECRET`) envia `POST /api/v1/integrations/tag/events` vinculando `externalTagId` → `(tenantSlug, tableCode)`.
+4. **Conferência no `/admin`:** o gestor visualiza na aba **Mesas & QR** o `externalTagId` ativo ao lado da mesa correspondente e pode imprimir o QR Code de contingência em `/admin/tables/[id]/print`.
+5. **Troca de mesa ou perda de plaquinha:**
+   - Para transferir a plaquinha para outra mesa: enviar novo evento `tag.bound` com o novo `tableCode` (o `onConflictDoUpdate` atualiza o vínculo preservando histórico de pedidos anteriores).
+   - Para desativar/revogar plaquinha danificada ou perdida: enviar `tag.disabled` ou `tag.unbound` (bloqueio imediato em `/t/<externalTagId>`).
+6. **Resiliência a indisponibilidade do Konnexy Tag:** como `tag_bindings` é persistido localmente no Neon PostgreSQL do Konnexy Menu, se o serviço externo do Konnexy Tag ficar temporariamente indisponível, todas as plaquinhas já vinculadas continuam abrindo o cardápio normalmente via `/t/<externalTagId>` e via QR Code impresso.

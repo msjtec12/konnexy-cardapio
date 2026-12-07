@@ -16,6 +16,7 @@ export {
 export {
   createPublicInternalOrder,
   listOperationalOrders,
+  listRecentOrderHistory,
   transitionOrderStatus,
   type OperationalOrderDTO,
 } from "./infrastructure/repository";

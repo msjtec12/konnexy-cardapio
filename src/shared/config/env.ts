@@ -49,6 +49,7 @@ export const serverEnvSchema = z.object({
   AWS_REGION: z.string().min(1).default("us-east-1"),
   AWS_S3_BUCKET: z.string().min(1).default("konnexy-menu-media"),
   MAINTENANCE_CRON_SECRET: z.string().min(32).optional(),
+  PRODUCTION_DATABASE_HOST: z.string().min(1).optional(),
 });
 
 export type ServerEnv = z.infer<typeof serverEnvSchema>;
@@ -56,7 +57,25 @@ export type ServerEnv = z.infer<typeof serverEnvSchema>;
 export function parseServerEnv(
   rawEnv: Record<string, string | undefined>,
 ): ServerEnv {
-  return serverEnvSchema.parse(rawEnv);
+  const parsed = serverEnvSchema.parse(rawEnv);
+  assertPreviewDatabaseIsolation(parsed);
+  return parsed;
+}
+
+/**
+ * Garante que o ambiente Preview nunca utilize acidentalmente o host do banco de Produção.
+ */
+export function assertPreviewDatabaseIsolation(env: ServerEnv): void {
+  if (env.APP_ENV !== "preview" || !env.PRODUCTION_DATABASE_HOST) {
+    return;
+  }
+  const activeHost = new URL(env.DATABASE_URL).host.toLowerCase();
+  const prodHost = env.PRODUCTION_DATABASE_HOST.trim().toLowerCase();
+  if (activeHost === prodHost) {
+    throw new Error(
+      "BLOQUEIO DE SEGURANÇA: ambiente 'preview' não pode conectar ao host de banco de produção.",
+    );
+  }
 }
 
 let cachedEnv: ServerEnv | undefined;
