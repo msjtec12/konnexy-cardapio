@@ -132,7 +132,7 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
         <CardHeader>
           <CardTitle>Novo Estabelecimento</CardTitle>
           <CardDescription>
-            Cria tenant, tema padrão, assinatura inicial e vínculo do owner.
+            Peça ao proprietário para entrar por e-mail e copiar o identificador exibido na tela de acesso.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -161,13 +161,13 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="tenant-owner">Owner User ID (Neon Auth)</Label>
+              <Label htmlFor="tenant-owner">ID da conta do proprietário</Label>
               <Input
                 id="tenant-owner"
                 required
                 value={ownerUserId}
                 onChange={(e) => setOwnerUserId(e.target.value)}
-                placeholder="usr_..."
+                placeholder="ID informado após o login"
               />
             </div>
             <div className="flex items-end">
