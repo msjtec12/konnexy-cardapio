@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import type {
   MasterTenantSubscriptionDTO,
@@ -109,7 +110,7 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
         <CardHeader>
           <CardTitle>Novo Estabelecimento</CardTitle>
           <CardDescription>
-            Cria tenant, tema padrão, assinatura inicial e vínculo do owner.
+            Peça ao proprietário para entrar por e-mail e copiar o identificador exibido na tela de acesso. O cadastro vincula essa conta ao estabelecimento.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -138,13 +139,13 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="tenant-owner">Owner User ID (Neon Auth)</Label>
+              <Label htmlFor="tenant-owner">ID da conta do proprietário</Label>
               <Input
                 id="tenant-owner"
                 required
                 value={ownerUserId}
                 onChange={(e) => setOwnerUserId(e.target.value)}
-                placeholder="usr_..."
+                placeholder="ID informado após o login"
               />
             </div>
             <div className="flex items-end">
@@ -188,6 +189,7 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
                 </div>
               </CardHeader>
               <CardContent className="flex flex-wrap gap-2">
+                <Link href={`/m/${encodeURIComponent(tenant.slug)}`} className="inline-flex min-h-9 items-center rounded-md border border-slate-300 px-3 text-sm font-medium">Ver cardápio público</Link>
                 <Button
                   size="sm"
                   variant="outline"
