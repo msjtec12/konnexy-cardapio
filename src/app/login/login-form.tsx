@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { Button } from "@/shared/ui/button";
 import { Input, Label } from "@/shared/ui/form-controls";
 
-type AuthMode = "password" | "otp" | "signup";
+type AuthMode = "password" | "otp" | "signup" | "recovery" | "verify";
 
 export function LoginForm() {
   const router = useRouter();
@@ -25,6 +25,7 @@ export function LoginForm() {
     setInfo(null);
     setOtpSent(false);
     setOtp("");
+    setPassword("");
   }
 
   async function handlePasswordSignIn(event: FormEvent<HTMLFormElement>) {
@@ -133,15 +134,43 @@ export function LoginForm() {
         return;
       }
 
-      setInfo(
-        data?.userId
-          ? `Conta criada! Seu User ID no Neon Auth: ${data.userId}`
-          : "Conta criada com sucesso! Redirecionando...",
-      );
-      router.push("/acesso");
-      router.refresh();
+      switchMode("verify");
+      setInfo("Conta criada. Confirme seu e-mail para continuar.");
     } catch {
       setError("Erro de conexão ao criar conta");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleAccountCode(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setError(null);
+    setInfo(null);
+    setSubmitting(true);
+    try {
+      const prefix = mode === "recovery" ? "recovery" : "verification";
+      const action = otpSent ? (mode === "recovery" ? "reset" : "verify") : "request";
+      const response = await fetch(`/api/v1/auth/${prefix}/${action}`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ email: email.trim(), ...(otpSent ? { otp, ...(mode === "recovery" ? { password } : {}) } : {}) }),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        setError(data?.error?.message ?? "Não foi possível concluir a operação.");
+        return;
+      }
+      if (!otpSent) {
+        setOtpSent(true);
+        setInfo("Se o envio estiver disponível, confira seu e-mail.");
+      } else {
+        const message = mode === "recovery" ? "Senha redefinida. Entre com sua nova senha." : "E-mail confirmado. Entre na sua conta.";
+        switchMode("password");
+        setInfo(message);
+      }
+    } catch {
+      setError("Erro de conexão. Tente novamente.");
     } finally {
       setSubmitting(false);
     }
@@ -325,6 +354,26 @@ export function LoginForm() {
         </form>
       ) : null}
 
+      <div className="flex flex-wrap gap-3 text-sm">
+        <button type="button" disabled={submitting} onClick={() => switchMode("recovery")}>Esqueci minha senha</button>
+        <button type="button" disabled={submitting} onClick={() => switchMode("verify")}>Confirmar e-mail</button>
+      </div>
+      {mode === "recovery" || mode === "verify" ? (
+        <form onSubmit={handleAccountCode} className="space-y-4">
+          <Label htmlFor="account-email">E-mail</Label>
+          <Input id="account-email" type="email" autoComplete="email" required value={email} disabled={otpSent || submitting} onChange={(e) => setEmail(e.target.value)} />
+          {otpSent ? <>
+            <Label htmlFor="account-otp">Código recebido</Label>
+            <Input id="account-otp" autoComplete="one-time-code" inputMode="numeric" required value={otp} onChange={(e) => setOtp(e.target.value)} />
+            {mode === "recovery" ? <>
+              <Label htmlFor="account-password">Nova senha</Label>
+              <Input id="account-password" type="password" autoComplete="new-password" minLength={8} maxLength={128} required value={password} onChange={(e) => setPassword(e.target.value)} />
+            </> : null}
+            <button type="button" disabled={submitting} onClick={() => { setOtpSent(false); setOtp(""); }}>Solicitar novo código</button>
+          </> : null}
+          <Button type="submit" className="w-full" disabled={submitting}>{submitting ? "Processando..." : otpSent ? "Confirmar" : "Enviar código"}</Button>
+        </form>
+      ) : null}
       <div aria-live="polite" className="space-y-2">
         {info ? (
           <p className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-950">
