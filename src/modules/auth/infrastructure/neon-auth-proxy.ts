@@ -10,15 +10,16 @@ function normalizeCookieForAppHost(rawCookie: string): string {
 }
 
 function resolveSafeOrigin(request?: Request): string {
-  const env = getServerEnv();
-  const raw =
-    request?.headers.get("origin") ??
-    (request ? new URL(request.url).origin : env.NEXT_PUBLIC_APP_URL);
-  try {
-    return new URL(raw).origin;
-  } catch {
-    return new URL(env.NEXT_PUBLIC_APP_URL).origin;
+  const configuredOrigin = new URL(getServerEnv().NEXT_PUBLIC_APP_URL).origin;
+  const requestOrigin = request ? new URL(request.url).origin : configuredOrigin;
+  const origin = request?.headers.get("origin");
+  if (origin !== null && origin !== undefined && origin !== requestOrigin) {
+    throw new DomainError("FORBIDDEN", "Origem da requisição não autorizada", 403);
   }
+  if (request?.headers.get("sec-fetch-site") === "cross-site") {
+    throw new DomainError("FORBIDDEN", "Requisição entre sites não autorizada", 403);
+  }
+  return requestOrigin;
 }
 
 /**
@@ -44,6 +45,8 @@ export async function forwardNeonAuthPost(
     },
     body: JSON.stringify(payload),
     cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(10000),
   });
 
   const data = (await upstream.json().catch(() => null)) as {
@@ -54,16 +57,18 @@ export async function forwardNeonAuthPost(
   } | null;
 
   if (!upstream.ok) {
+    if (upstream.status >= 500) {
+      throw new DomainError("INTERNAL_ERROR", "Serviço de autenticação temporariamente indisponível", 503);
+    }
     if (data?.code === "INVALID_ORIGIN") {
       throw new DomainError(
         "FORBIDDEN",
-        `Domínio '${origin}' não autorizado no Neon Auth. Adicione-o em Neon Console → Auth → Domains.`,
+        "Domínio não autorizado no serviço de autenticação",
         403,
       );
     }
 
-    const upstreamMsg =
-      data?.message ?? data?.error?.message ?? fallbackErrorMessage;
+    const upstreamMsg = fallbackErrorMessage;
     throw new DomainError(
       "UNAUTHORIZED",
       upstreamMsg,
@@ -76,7 +81,7 @@ export async function forwardNeonAuthPost(
       ok: true,
       ...(data?.user?.id ? { userId: data.user.id } : {}),
     },
-    { status: 200 },
+    { status: 200, headers: { "Cache-Control": "no-store" } },
   );
 
   const setCookies =
