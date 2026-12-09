@@ -36,7 +36,7 @@ export function createTenantContext(input: {
   return Object.freeze({
     tenantId,
     userId,
-    role: input.role,
+    role: z.enum(tenantRoles).parse(input.role),
   });
 }
 
