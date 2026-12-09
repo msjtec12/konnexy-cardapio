@@ -58,16 +58,16 @@ export type ServerEnv = z.infer<typeof serverEnvSchema>;
 export function parseServerEnv(
   rawEnv: Record<string, string | undefined>,
 ): ServerEnv {
-  const appEnv = rawEnv.APP_ENV ?? rawEnv.VERCEL_ENV;
+  const appEnv = rawEnv["APP_ENV"] ?? rawEnv["VERCEL_ENV"];
   const parsed = serverEnvSchema.parse({
     ...rawEnv,
     APP_ENV: appEnv,
-    DATABASE_URL: rawEnv.DATABASE_URL ?? rawEnv.CARDAPIO_DATABASE_URL,
-    DATABASE_URL_UNPOOLED: rawEnv.DATABASE_URL_UNPOOLED ?? rawEnv.CARDAPIO_DATABASE_URL_UNPOOLED,
-    NEON_AUTH_BASE_URL: rawEnv.NEON_AUTH_BASE_URL ?? rawEnv.CARDAPIO_NEON_AUTH_BASE_URL,
-    AWS_ACCESS_KEY_ID: rawEnv.AWS_ACCESS_KEY_ID ?? rawEnv.CARDAPIO_AWS_ACCESS_KEY_ID,
-    AWS_SECRET_ACCESS_KEY: rawEnv.AWS_SECRET_ACCESS_KEY ?? rawEnv.CARDAPIO_AWS_SECRET_ACCESS_KEY,
-    AWS_ENDPOINT_URL_S3: rawEnv.AWS_ENDPOINT_URL_S3 ?? rawEnv.CARDAPIO_AWS_ENDPOINT_URL_S3,
+    DATABASE_URL: rawEnv["DATABASE_URL"] ?? rawEnv["CARDAPIO_DATABASE_URL"],
+    DATABASE_URL_UNPOOLED: rawEnv["DATABASE_URL_UNPOOLED"] ?? rawEnv["CARDAPIO_DATABASE_URL_UNPOOLED"],
+    NEON_AUTH_BASE_URL: rawEnv["NEON_AUTH_BASE_URL"] ?? rawEnv["CARDAPIO_NEON_AUTH_BASE_URL"],
+    AWS_ACCESS_KEY_ID: rawEnv["AWS_ACCESS_KEY_ID"] ?? rawEnv["CARDAPIO_AWS_ACCESS_KEY_ID"],
+    AWS_SECRET_ACCESS_KEY: rawEnv["AWS_SECRET_ACCESS_KEY"] ?? rawEnv["CARDAPIO_AWS_SECRET_ACCESS_KEY"],
+    AWS_ENDPOINT_URL_S3: rawEnv["AWS_ENDPOINT_URL_S3"] ?? rawEnv["CARDAPIO_AWS_ENDPOINT_URL_S3"],
   });
   assertPreviewDatabaseIsolation(parsed);
   return parsed;
