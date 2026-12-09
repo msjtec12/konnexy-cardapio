@@ -45,10 +45,10 @@ export default async function AdminPage() {
       >
         <Card className="w-full">
           <CardHeader>
-            <CardTitle>Estabelecimento não vinculado</CardTitle>
+            <CardTitle>Acesso administrativo não liberado</CardTitle>
             <CardDescription>
               Autenticado como <strong>{user.email ?? user.userId}</strong>.
-              Solicite ao responsável pelo estabelecimento a liberação de acesso.
+              É necessário possuir vínculo ativo e permissão de gerente ou proprietário. Entre em contato com o responsável pelo estabelecimento.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-sm text-slate-700">
