@@ -9,7 +9,7 @@ type AuthMode = "password" | "otp" | "signup";
 
 export function LoginForm() {
   const router = useRouter();
-  const [mode, setMode] = useState<AuthMode>("password");
+  const [mode, setMode] = useState<AuthMode>("otp");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -48,7 +48,7 @@ export function LoginForm() {
         return;
       }
 
-      router.push("/ops");
+      router.push("/acesso");
       router.refresh();
     } catch {
       setError("Erro de conexão ao autenticar");
@@ -101,7 +101,7 @@ export function LoginForm() {
         return;
       }
 
-      router.push("/ops");
+      router.push("/acesso");
       router.refresh();
     } catch {
       setError("Erro de conexão ao validar código");
@@ -138,7 +138,7 @@ export function LoginForm() {
           ? `Conta criada! Seu User ID no Neon Auth: ${data.userId}`
           : "Conta criada com sucesso! Redirecionando...",
       );
-      router.push("/ops");
+      router.push("/acesso");
       router.refresh();
     } catch {
       setError("Erro de conexão ao criar conta");
