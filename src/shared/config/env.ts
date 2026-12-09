@@ -58,7 +58,17 @@ export type ServerEnv = z.infer<typeof serverEnvSchema>;
 export function parseServerEnv(
   rawEnv: Record<string, string | undefined>,
 ): ServerEnv {
-  const parsed = serverEnvSchema.parse(rawEnv);
+  const appEnv = rawEnv.APP_ENV ?? rawEnv.VERCEL_ENV;
+  const parsed = serverEnvSchema.parse({
+    ...rawEnv,
+    APP_ENV: appEnv,
+    DATABASE_URL: rawEnv.DATABASE_URL ?? rawEnv.CARDAPIO_DATABASE_URL,
+    DATABASE_URL_UNPOOLED: rawEnv.DATABASE_URL_UNPOOLED ?? rawEnv.CARDAPIO_DATABASE_URL_UNPOOLED,
+    NEON_AUTH_BASE_URL: rawEnv.NEON_AUTH_BASE_URL ?? rawEnv.CARDAPIO_NEON_AUTH_BASE_URL,
+    AWS_ACCESS_KEY_ID: rawEnv.AWS_ACCESS_KEY_ID ?? rawEnv.CARDAPIO_AWS_ACCESS_KEY_ID,
+    AWS_SECRET_ACCESS_KEY: rawEnv.AWS_SECRET_ACCESS_KEY ?? rawEnv.CARDAPIO_AWS_SECRET_ACCESS_KEY,
+    AWS_ENDPOINT_URL_S3: rawEnv.AWS_ENDPOINT_URL_S3 ?? rawEnv.CARDAPIO_AWS_ENDPOINT_URL_S3,
+  });
   assertPreviewDatabaseIsolation(parsed);
   return parsed;
 }
@@ -67,11 +77,14 @@ export function parseServerEnv(
  * Garante que o ambiente Preview nunca utilize acidentalmente o host do banco de Produção.
  */
 export function assertPreviewDatabaseIsolation(env: ServerEnv): void {
-  if (env.APP_ENV !== "preview" || !env.PRODUCTION_DATABASE_HOST) {
+  if (env.APP_ENV !== "preview") {
     return;
   }
-  const activeHost = new URL(env.DATABASE_URL).host.toLowerCase();
-  const prodHost = env.PRODUCTION_DATABASE_HOST.trim().toLowerCase();
+  if (!env.PRODUCTION_DATABASE_HOST) {
+    throw new Error("Preview exige PRODUCTION_DATABASE_HOST para validar isolamento.");
+  }
+  const activeHost = new URL(env.DATABASE_URL).hostname.toLowerCase().replace("-pooler.", ".");
+  const prodHost = env.PRODUCTION_DATABASE_HOST.trim().toLowerCase().replace("-pooler.", ".");
   if (activeHost === prodHost) {
     throw new Error(
       "BLOQUEIO DE SEGURANÇA: ambiente 'preview' não pode conectar ao host de banco de produção.",
@@ -89,7 +102,7 @@ export function getServerEnv(): ServerEnv {
 }
 
 export function getPublicAppEnv(): AppEnv {
-  const raw = process.env["APP_ENV"];
+  const raw = process.env["APP_ENV"] ?? process.env["VERCEL_ENV"];
   if (
     raw === "development" ||
     raw === "preview" ||
