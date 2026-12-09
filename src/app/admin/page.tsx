@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DomainError } from "@/shared/domain/result";
 import { redirect } from "next/navigation";
 import { getServerSession, requireTenantContext } from "@/modules/auth";
 import { listAdminCatalog } from "@/modules/catalog";
@@ -30,7 +31,10 @@ export default async function AdminPage() {
   try {
     ctx = await requireTenantContext();
     assertTenantRole(ctx, "manager");
-  } catch {
+  } catch (error) {
+    if (!(error instanceof DomainError)) throw error;
+    if (error.code === "UNAUTHORIZED") redirect("/login");
+    if (error.code !== "FORBIDDEN") throw error;
     if (user.isMasterAdmin) {
       redirect("/master");
     }
@@ -44,8 +48,7 @@ export default async function AdminPage() {
             <CardTitle>Estabelecimento não vinculado</CardTitle>
             <CardDescription>
               Autenticado como <strong>{user.email ?? user.userId}</strong>.
-              Provisione um estabelecimento no <code>/master</code> vinculando
-              este User ID como owner.
+              Solicite ao responsável pelo estabelecimento a liberação de acesso.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4 text-sm text-slate-700">
