@@ -13,6 +13,9 @@ function resolveSafeOrigin(request?: Request): string {
   const configuredOrigin = new URL(getServerEnv().NEXT_PUBLIC_APP_URL).origin;
   const requestOrigin = request ? new URL(request.url).origin : configuredOrigin;
   const origin = request?.headers.get("origin");
+  if (requestOrigin !== configuredOrigin) {
+    throw new DomainError("FORBIDDEN", "Domínio da aplicação não autorizado", 403);
+  }
   if (origin !== null && origin !== undefined && origin !== requestOrigin) {
     throw new DomainError("FORBIDDEN", "Origem da requisição não autorizada", 403);
   }
@@ -57,6 +60,12 @@ export async function forwardNeonAuthPost(
   } | null;
 
   if (!upstream.ok) {
+    if (upstream.status === 429) {
+      throw new DomainError("VALIDATION_ERROR", "Limite de tentativas atingido. Tente novamente mais tarde.", 429);
+    }
+    if (upstream.status === 403) {
+      throw new DomainError("FORBIDDEN", "Requisição não autorizada", 403);
+    }
     if (upstream.status >= 500) {
       throw new DomainError("INTERNAL_ERROR", "Serviço de autenticação temporariamente indisponível", 503);
     }
@@ -70,7 +79,7 @@ export async function forwardNeonAuthPost(
 
     const upstreamMsg = fallbackErrorMessage;
     throw new DomainError(
-      "UNAUTHORIZED",
+      upstream.status === 400 ? "VALIDATION_ERROR" : "UNAUTHORIZED",
       upstreamMsg,
       upstream.status === 400 ? 400 : 401,
     );
