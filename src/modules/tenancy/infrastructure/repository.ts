@@ -26,6 +26,7 @@ export interface TenantThemeDTO {
   readonly accentColor: string;
   readonly surfaceColor: string;
   readonly textColor: string;
+  readonly layoutMode: "compact" | "photographic";
 }
 
 export interface PublicTenantDTO {
@@ -78,6 +79,7 @@ export async function getPublicTenantBySlug(
       accentColor: tenantThemes.accentColor,
       surfaceColor: tenantThemes.surfaceColor,
       textColor: tenantThemes.textColor,
+      layoutMode: tenantThemes.layoutMode,
     })
     .from(tenants)
     .leftJoin(subscriptions, eq(subscriptions.tenantId, tenants.id))
@@ -103,6 +105,8 @@ export async function getPublicTenantBySlug(
       accentColor: row.accentColor ?? "#b45309",
       surfaceColor: row.surfaceColor ?? "#ffffff",
       textColor: row.textColor ?? "#0f172a",
+      layoutMode:
+        row.layoutMode === "compact" ? "compact" : "photographic",
     },
   };
 }
@@ -120,6 +124,7 @@ export async function getTenantTheme(
         accentColor: tenantThemes.accentColor,
         surfaceColor: tenantThemes.surfaceColor,
         textColor: tenantThemes.textColor,
+        layoutMode: tenantThemes.layoutMode,
       })
       .from(tenantThemes)
       .where(eq(tenantThemes.tenantId, ctx.tenantId))
@@ -134,10 +139,14 @@ export async function getTenantTheme(
         accentColor: "#b45309",
         surfaceColor: "#ffffff",
         textColor: "#0f172a",
+        layoutMode: "photographic",
       };
     }
 
-    return theme;
+    return {
+      ...theme,
+      layoutMode: theme.layoutMode === "compact" ? "compact" : "photographic",
+    };
   });
 }
 
@@ -161,6 +170,7 @@ export async function updateTenantTheme(
         accentColor: input.accentColor,
         surfaceColor: input.surfaceColor,
         textColor: input.textColor,
+        layoutMode: input.layoutMode,
         updatedAt: new Date(),
       })
       .onConflictDoUpdate({
@@ -173,6 +183,7 @@ export async function updateTenantTheme(
           accentColor: input.accentColor,
           surfaceColor: input.surfaceColor,
           textColor: input.textColor,
+          layoutMode: input.layoutMode,
           updatedAt: new Date(),
         },
       })
@@ -184,6 +195,7 @@ export async function updateTenantTheme(
         accentColor: tenantThemes.accentColor,
         surfaceColor: tenantThemes.surfaceColor,
         textColor: tenantThemes.textColor,
+        layoutMode: tenantThemes.layoutMode,
       });
 
     if (!updated) {
@@ -207,6 +219,9 @@ export async function updateTenantTheme(
       },
     });
 
-    return updated;
+    return {
+      ...updated,
+      layoutMode: updated.layoutMode === "compact" ? "compact" : "photographic",
+    };
   });
 }

@@ -25,6 +25,12 @@ export const tagBindingStatusEnum = pgEnum("tag_binding_status", [
   "revoked",
 ]);
 
+export const tableSessionStatusEnum = pgEnum("table_session_status", [
+  "open",
+  "closed",
+  "expired",
+]);
+
 export const serviceCallTypeEnum = pgEnum("service_call_type", [
   "waiter",
   "bill",

@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState, type FormEvent } from "react";
 import type {
   MasterTenantSubscriptionDTO,
@@ -25,6 +26,7 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [ownerUserId, setOwnerUserId] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -62,31 +64,52 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
   }
 
   async function updateStatus(tenantId: string, status: SubscriptionStatus) {
+    setBusyId(tenantId);
     setFeedback(null);
     setError(null);
-    const res = await fetch("/api/v1/master/tenants", {
-      method: "PATCH",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ tenantId, status }),
-    });
-    if (!res.ok) {
-      setError("Não foi possível atualizar status da assinatura.");
-      return;
+    try {
+      const res = await fetch("/api/v1/master/tenants", {
+        method: "PATCH",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ tenantId, status }),
+      });
+      if (!res.ok) {
+        setError("Não foi possível atualizar status da assinatura.");
+        return;
+      }
+      setFeedback(`Assinatura atualizada para '${status}'.`);
+      await refresh();
+    } finally {
+      setBusyId(null);
     }
-    setFeedback(`Assinatura atualizada para '${status}'.`);
-    await refresh();
   }
 
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-2xl font-bold text-slate-950">
-          Painel Master — Assinaturas e Estabelecimentos
-        </h1>
-        <p className="text-sm text-slate-600">
-          Provisione tenants, controle planos e suspenda operações com
-          auditoria.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-2xl font-bold text-slate-950">
+            Painel Master — Assinaturas e Estabelecimentos
+          </h1>
+          <p className="text-sm text-slate-600">
+            Provisione tenants, controle planos e suspenda operações com
+            auditoria.
+          </p>
+        </div>
+        <nav aria-label="Atalhos de painéis" className="flex flex-wrap gap-2">
+          <Link
+            href="/admin"
+            className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 bg-white px-4 text-sm font-medium text-slate-900 hover:bg-slate-100"
+          >
+            Painel Admin (/admin)
+          </Link>
+          <Link
+            href="/ops"
+            className="inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800"
+          >
+            Painel Salão (/ops)
+          </Link>
+        </nav>
       </div>
 
       <div aria-live="polite" className="space-y-2">
@@ -109,7 +132,7 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
         <CardHeader>
           <CardTitle>Novo Estabelecimento</CardTitle>
           <CardDescription>
-            Cria tenant, tema padrão, assinatura inicial e vínculo do owner.
+            Peça ao proprietário para entrar por e-mail e copiar o identificador exibido na tela de acesso.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -138,13 +161,13 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
               />
             </div>
             <div className="space-y-1">
-              <Label htmlFor="tenant-owner">Owner User ID (Neon Auth)</Label>
+              <Label htmlFor="tenant-owner">ID da conta do proprietário</Label>
               <Input
                 id="tenant-owner"
                 required
                 value={ownerUserId}
                 onChange={(e) => setOwnerUserId(e.target.value)}
-                placeholder="usr_..."
+                placeholder="ID informado após o login"
               />
             </div>
             <div className="flex items-end">
@@ -187,17 +210,29 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
                   </Badge>
                 </div>
               </CardHeader>
-              <CardContent className="flex flex-wrap gap-2">
+              <CardContent className="flex flex-wrap items-center gap-2">
                 <Button
                   size="sm"
-                  variant="outline"
+                  variant={
+                    tenant.subscriptionStatus === "active"
+                      ? "default"
+                      : "outline"
+                  }
+                  disabled={
+                    busyId === tenant.tenantId ||
+                    tenant.subscriptionStatus === "active"
+                  }
                   onClick={() => updateStatus(tenant.tenantId, "active")}
                 >
-                  Ativar
+                  {tenant.subscriptionStatus === "active" ? "Ativo" : "Ativar"}
                 </Button>
                 <Button
                   size="sm"
                   variant="outline"
+                  disabled={
+                    busyId === tenant.tenantId ||
+                    tenant.subscriptionStatus === "past_due"
+                  }
                   onClick={() => updateStatus(tenant.tenantId, "past_due")}
                 >
                   Marcar Atraso
@@ -205,10 +240,20 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
                 <Button
                   size="sm"
                   variant="secondary"
+                  disabled={
+                    busyId === tenant.tenantId ||
+                    tenant.subscriptionStatus === "suspended"
+                  }
                   onClick={() => updateStatus(tenant.tenantId, "suspended")}
                 >
                   Suspender
                 </Button>
+                <Link
+                  href={`/m/${encodeURIComponent(tenant.slug)}`}
+                  className="inline-flex min-h-10 items-center rounded-lg border border-slate-300 bg-white px-3 text-xs font-medium text-slate-900 hover:bg-slate-100"
+                >
+                  Abrir Cardápio (/m/{tenant.slug})
+                </Link>
               </CardContent>
             </Card>
           ))}

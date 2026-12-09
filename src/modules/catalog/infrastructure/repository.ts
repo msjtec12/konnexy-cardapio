@@ -39,6 +39,7 @@ export async function getPublicMenuForTenant(
             and(
               eq(categories.tenantId, tenantId),
               eq(categories.isActive, true),
+              eq(categories.isArchived, false),
             ),
           )
           .orderBy(asc(categories.sortOrder), asc(categories.name)),
@@ -49,6 +50,7 @@ export async function getPublicMenuForTenant(
             and(
               eq(products.tenantId, tenantId),
               eq(products.isAvailable, true),
+              eq(products.isArchived, false),
             ),
           )
           .orderBy(asc(products.sortOrder), asc(products.name)),

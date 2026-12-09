@@ -19,22 +19,30 @@ export const orderStatuses = [
 
 export type OrderStatus = (typeof orderStatuses)[number];
 
-export const createPublicOrderSchema = z.object({
-  tenantSlug: z.string().min(2).max(64),
-  qrToken: z.string().min(8).max(128),
-  customerNote: z.string().max(300).nullable().optional(),
-  items: z
-    .array(
-      z.object({
-        productId: z.string().uuid(),
-        quantity: z.number().int().min(1).max(50),
-        notes: z.string().max(240).nullable().optional(),
-        addonIds: z.array(z.string().uuid()).max(30).default([]),
-      }),
-    )
-    .min(1, "O pedido deve conter ao menos um item")
-    .max(50, "Limite de 50 linhas por pedido"),
-});
+export const createPublicOrderSchema = z
+  .object({
+    tenantSlug: z.string().min(2).max(64),
+    qrToken: z.string().min(8).max(128),
+    sessionToken: z
+      .string()
+      .min(16, "Sessão de atendimento da mesa é obrigatória")
+      .max(128),
+    customerNote: z.string().max(300).nullable().optional(),
+    items: z
+      .array(
+        z
+          .object({
+            productId: z.string().uuid(),
+            quantity: z.number().int().min(1).max(50),
+            notes: z.string().max(240).nullable().optional(),
+            addonIds: z.array(z.string().uuid()).max(30).default([]),
+          })
+          .strict(),
+      )
+      .min(1, "O pedido deve conter ao menos um item")
+      .max(50, "Limite de 50 linhas por pedido"),
+  })
+  .strict();
 
 export type CreatePublicOrderInput = z.infer<typeof createPublicOrderSchema>;
 

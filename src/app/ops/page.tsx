@@ -2,8 +2,12 @@ import Link from "next/link";
 import { DomainError } from "@/shared/domain/result";
 import { redirect } from "next/navigation";
 import { getServerSession, requireTenantContext } from "@/modules/auth";
-import { listOperationalOrders } from "@/modules/orders";
+import {
+  listOperationalOrders,
+  listRecentOrderHistory,
+} from "@/modules/orders";
 import { listActiveServiceCalls } from "@/modules/service-calls";
+import { listOpenTableSessions, listTables } from "@/modules/tables";
 import {
   Card,
   CardContent,
@@ -54,7 +58,9 @@ export default async function OpsPage() {
                 {user.userId}
               </code>
             </div>
-            <p>Entre em contato com o responsável pelo estabelecimento para solicitar acesso.</p>
+            <p>
+              Entre em contato com o responsável pelo estabelecimento para solicitar acesso.
+            </p>
             <div className="flex flex-wrap gap-3">
               <Link
                 href="/master"
@@ -75,9 +81,12 @@ export default async function OpsPage() {
     );
   }
 
-  const [orders, calls] = await Promise.all([
+  const [orders, calls, tables, sessions, history] = await Promise.all([
     listOperationalOrders(ctx),
     listActiveServiceCalls(ctx),
+    listTables(ctx),
+    listOpenTableSessions(ctx),
+    listRecentOrderHistory(ctx),
   ]);
 
   return (
@@ -85,7 +94,13 @@ export default async function OpsPage() {
       id="conteudo-principal"
       className="mx-auto min-h-screen max-w-5xl px-4 py-8 sm:px-6"
     >
-      <OpsBoard initialOrders={orders} initialCalls={calls} />
+      <OpsBoard
+        initialOrders={orders}
+        initialCalls={calls}
+        initialTables={tables}
+        initialSessions={sessions}
+        initialHistory={history}
+      />
     </main>
   );
 }

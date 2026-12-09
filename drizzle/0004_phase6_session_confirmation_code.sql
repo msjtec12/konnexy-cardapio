@@ -1,0 +1,1 @@
+ALTER TABLE "table_sessions" ADD COLUMN "confirmation_code" text DEFAULT '000000' NOT NULL;

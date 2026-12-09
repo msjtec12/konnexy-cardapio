@@ -19,3 +19,15 @@ export {
   createProduct,
   createAddonGroup,
 } from "./infrastructure/repository";
+
+export {
+  updateCategorySchema,
+  updateProductSchema,
+  listAdminCatalog,
+  updateCategory,
+  updateProduct,
+  duplicateProduct,
+  type AdminCategoryDTO,
+  type AdminProductDTO,
+  type AdminCatalogDTO,
+} from "./infrastructure/admin-repository";

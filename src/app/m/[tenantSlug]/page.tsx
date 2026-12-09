@@ -1,7 +1,10 @@
 import type { CSSProperties } from "react";
 import { notFound } from "next/navigation";
 import { getPublicMenuForTenant } from "@/modules/catalog";
-import { resolveActiveTableByQrToken } from "@/modules/tables";
+import {
+  hasOpenSessionForTable,
+  resolveActiveTableByQrToken,
+} from "@/modules/tables";
 import { getPublicTenantBySlug } from "@/modules/tenancy";
 import { MenuClient } from "./menu-client";
 
@@ -39,6 +42,10 @@ export default async function PublicMenuPage(props: {
     qrToken ? resolveActiveTableByQrToken(tenant.id, qrToken) : Promise.resolve(null),
   ]);
 
+  const hasOpenSession = table
+    ? await hasOpenSessionForTable(tenant.id, table.id)
+    : false;
+
   const themeVars = {
     "--brand-primary": tenant.theme.primaryColor,
     "--brand-primary-foreground": tenant.theme.primaryForegroundColor,
@@ -59,8 +66,12 @@ export default async function PublicMenuPage(props: {
       <MenuClient
         tenantSlug={tenant.slug}
         tenantName={tenant.name}
+        logoUrl={tenant.theme.logoUrl}
+        bannerUrl={tenant.theme.bannerUrl}
+        layoutMode={tenant.theme.layoutMode}
         tableLabel={table ? `${table.label} (${table.code})` : null}
         qrToken={table ? table.qrToken : null}
+        hasOpenSession={hasOpenSession}
         categories={categories}
       />
     </div>
