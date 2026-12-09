@@ -67,19 +67,27 @@ export async function getServerSession(): Promise<AuthenticatedUser | null> {
         origin: new URL(env.NEXT_PUBLIC_APP_URL).origin,
       },
       cache: "no-store",
+      redirect: "error",
+      signal: AbortSignal.timeout(10000),
     });
   } catch {
-    return null;
+    throw new DomainError("INTERNAL_ERROR", "Serviço de autenticação indisponível", 503);
   }
 
+  if (response.status === 401) {
+    return null;
+  }
   if (!response.ok) {
-    return null;
+    throw new DomainError("INTERNAL_ERROR", "Não foi possível validar a sessão", 503);
   }
 
-  const parsed = neonSessionResponseSchema.safeParse(await response.json());
-  if (!parsed.success || !parsed.data.user) {
-    return null;
+  const body: unknown = await response.json().catch(() => undefined);
+  if (body === null) return null;
+  const parsed = neonSessionResponseSchema.safeParse(body);
+  if (!parsed.success) {
+    throw new DomainError("INTERNAL_ERROR", "Resposta inválida do serviço de autenticação", 503);
   }
+  if (!parsed.data.user) return null;
 
   const { user } = parsed.data;
   const masterIds = getMasterAdminAllowlist();

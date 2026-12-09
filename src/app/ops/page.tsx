@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { DomainError } from "@/shared/domain/result";
 import { redirect } from "next/navigation";
 import { getServerSession, requireTenantContext } from "@/modules/auth";
 import { listOperationalOrders } from "@/modules/orders";
@@ -23,7 +24,10 @@ export default async function OpsPage() {
   let ctx;
   try {
     ctx = await requireTenantContext();
-  } catch {
+  } catch (error) {
+    if (!(error instanceof DomainError)) throw error;
+    if (error.code === "UNAUTHORIZED") redirect("/login");
+    if (error.code !== "FORBIDDEN") throw error;
     if (user.isMasterAdmin) {
       redirect("/master");
     }
@@ -50,11 +54,7 @@ export default async function OpsPage() {
                 {user.userId}
               </code>
             </div>
-            <p>
-              Para liberar o <strong>Painel Master</strong> e cadastrar seu
-              primeiro estabelecimento, adicione o User ID acima na variável{" "}
-              <code>MASTER_ADMIN_USER_IDS</code> na Vercel e faça um redeploy.
-            </p>
+            <p>Entre em contato com o responsável pelo estabelecimento para solicitar acesso.</p>
             <div className="flex flex-wrap gap-3">
               <Link
                 href="/master"
