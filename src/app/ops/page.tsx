@@ -62,12 +62,9 @@ export default async function OpsPage() {
               Entre em contato com o responsável pelo estabelecimento para solicitar acesso.
             </p>
             <div className="flex flex-wrap gap-3">
-              <Link
-                href="/master"
-                className="inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800"
-              >
-                Tentar acessar /master
-              </Link>
+              <a href="/acesso" className="inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 text-white">
+                Verificar meu acesso
+              </a>
               <Link
                 href="/"
                 className="inline-flex min-h-11 items-center rounded-lg border border-slate-300 px-4 text-sm font-medium text-slate-900 hover:bg-slate-100"

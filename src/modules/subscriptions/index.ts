@@ -10,6 +10,7 @@ export {
 } from "./domain/schemas";
 
 export {
+  addTenantMember,
   listTenantsWithSubscriptions,
   provisionTenantWithSubscription,
   updateTenantSubscription,
