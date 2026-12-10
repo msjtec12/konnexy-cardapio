@@ -61,10 +61,10 @@ export default async function AdminPage() {
               </code>
             </div>
             <Link
-              href="/master"
+              href="/acesso"
               className="inline-flex min-h-11 items-center rounded-lg bg-slate-900 px-4 text-sm font-medium text-white hover:bg-slate-800"
             >
-              Ir para /master
+              Abrir meu painel
             </Link>
           </CardContent>
         </Card>

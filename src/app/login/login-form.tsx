@@ -121,11 +121,11 @@ export function LoginForm() {
       const response = await fetch("/api/v1/auth/sign-up", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, email, password }),
+        body: JSON.stringify({ name: name.trim(), email: email.trim(), password }),
       });
 
       const data = (await response.json().catch(() => null)) as {
-        userId?: string;
+        sessionCreated?: boolean;
         error?: { message?: string };
       } | null;
 
@@ -134,6 +134,11 @@ export function LoginForm() {
         return;
       }
 
+      if (data?.sessionCreated) {
+        router.replace("/acesso");
+        router.refresh();
+        return;
+      }
       switchMode("verify");
       setInfo("Conta criada. Confirme seu e-mail para continuar.");
     } catch {

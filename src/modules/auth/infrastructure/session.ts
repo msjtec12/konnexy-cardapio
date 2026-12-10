@@ -1,6 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { getDb } from "@/db/client";
 import { tenantMemberships } from "@/db/schema";
@@ -146,14 +146,18 @@ export async function requireTenantContext(
     conditions.push(eq(tenantMemberships.tenantId, requestedTenantId));
   }
 
-  const [membership] = await db
-    .select({
-      tenantId: tenantMemberships.tenantId,
-      role: tenantMemberships.role,
-    })
-    .from(tenantMemberships)
-    .where(and(...conditions))
-    .limit(1);
+  const [membership] = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT set_config('app.auth_user_id', ${user.userId}, true)`);
+    return tx
+      .select({
+        tenantId: tenantMemberships.tenantId,
+        role: tenantMemberships.role,
+      })
+      .from(tenantMemberships)
+      .where(and(...conditions))
+      .orderBy(tenantMemberships.createdAt, tenantMemberships.id)
+      .limit(1);
+  });
 
   if (!membership) {
     throw new DomainError(

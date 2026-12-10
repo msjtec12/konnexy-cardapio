@@ -36,6 +36,7 @@ test.describe("Konnexy Menu — Validação E2E e Segurança", () => {
   }) => {
     await page.goto("/login");
 
+    await page.getByRole("tab", { name: "Senha", exact: true }).click();
     await expect(page.getByLabel("E-mail")).toBeVisible();
     await expect(page.getByLabel("Senha")).toBeVisible();
     await expect(
@@ -118,6 +119,8 @@ test.describe("Konnexy Menu — Validação E2E e Segurança", () => {
   }) => {
     const response = await request.get("/api/v1/master/tenants");
     expect(response.status()).toBe(401);
+    const grant = await request.post("/api/v1/master/memberships", { data: {} });
+    expect(grant.status()).toBe(401);
   });
 
   test("rejeita webhook Konnexy Tag sem assinatura HMAC (401)", async ({

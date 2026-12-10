@@ -43,6 +43,13 @@
       "when": 1796676853714,
       "tag": "0005_phase7_admin_experience",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796918400000,
+      "tag": "0006_membership_access",
+      "breakpoints": true
     }
   ]
 }

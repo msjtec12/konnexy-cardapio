@@ -16,7 +16,7 @@ function resolveSafeOrigin(request?: Request): string {
   if (requestOrigin !== configuredOrigin) {
     throw new DomainError("FORBIDDEN", "Domínio da aplicação não autorizado", 403);
   }
-  if (origin !== null && origin !== undefined && origin !== requestOrigin) {
+  if (origin !== null && origin !== undefined && origin !== requestOrigin && origin !== requestOrigin + "/") {
     throw new DomainError("FORBIDDEN", "Origem da requisição não autorizada", 403);
   }
   if (request?.headers.get("sec-fetch-site") === "cross-site") {
@@ -53,6 +53,7 @@ export async function forwardNeonAuthPost(
   });
 
   const data = (await upstream.json().catch(() => null)) as {
+    token?: string | null;
     code?: string;
     message?: string;
     error?: { message?: string };
@@ -88,6 +89,7 @@ export async function forwardNeonAuthPost(
   const response = NextResponse.json(
     {
       ok: true,
+      ...(path === "/sign-up/email" ? { sessionCreated: Boolean(data?.token && upstream.headers.has("set-cookie")) } : {}),
       ...(data?.user?.id ? { userId: data.user.id } : {}),
     },
     { status: 200, headers: { "Cache-Control": "no-store" } },

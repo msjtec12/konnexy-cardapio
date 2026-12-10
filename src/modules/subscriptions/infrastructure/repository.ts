@@ -1,6 +1,7 @@
 import "server-only";
+import { z } from "zod";
 import { desc, eq, sql } from "drizzle-orm";
-import { getDb } from "@/db/client";
+import { getDb, withTenantTransaction } from "@/db/client";
 import {
   auditLogs,
   subscriptions,
@@ -40,23 +41,26 @@ export async function listTenantsWithSubscriptions(
   assertMasterAdmin(ctx);
   const db = getDb();
 
-  const rows = await db
-    .select({
-      tenantId: tenants.id,
-      slug: tenants.slug,
-      name: tenants.name,
-      tenantStatus: tenants.status,
-      planCode: subscriptions.planCode,
-      subscriptionStatus: subscriptions.status,
-      maxTables: subscriptions.maxTables,
-      maxProducts: subscriptions.maxProducts,
-      trialEndsAt: subscriptions.trialEndsAt,
-      createdAt: tenants.createdAt,
-    })
-    .from(tenants)
-    .innerJoin(subscriptions, eq(subscriptions.tenantId, tenants.id))
-    .orderBy(desc(tenants.createdAt))
-    .limit(100);
+  const rows = await db.transaction(async (tx) => {
+    await tx.execute(sql`SELECT set_config('app.master_subscription_read', 'on', true)`);
+    return tx
+      .select({
+        tenantId: tenants.id,
+        slug: tenants.slug,
+        name: tenants.name,
+        tenantStatus: tenants.status,
+        planCode: subscriptions.planCode,
+        subscriptionStatus: subscriptions.status,
+        maxTables: subscriptions.maxTables,
+        maxProducts: subscriptions.maxProducts,
+        trialEndsAt: subscriptions.trialEndsAt,
+        createdAt: tenants.createdAt,
+      })
+      .from(tenants)
+      .innerJoin(subscriptions, eq(subscriptions.tenantId, tenants.id))
+      .orderBy(desc(tenants.createdAt))
+      .limit(100);
+  });
 
   return rows.map((row) => ({
     tenantId: row.tenantId,
@@ -218,6 +222,27 @@ export async function updateTenantSubscription(
         status: input.status,
         tenantStatus: nextTenantStatus,
       },
+    });
+  });
+}
+
+export async function addTenantMember(ctx: MasterContext, raw: unknown) {
+  assertMasterAdmin(ctx);
+  const { tenantId, userId, role } = z.object({
+    tenantId: z.string().uuid(),
+    userId: z.string().trim().min(1).max(255),
+    role: z.enum(["owner", "manager", "staff"]),
+  }).parse(raw);
+  await withTenantTransaction(tenantId, async (tx) => {
+    const added = await tx.insert(tenantMemberships)
+      .values({ tenantId, userId, role })
+      .onConflictDoNothing()
+      .returning({ id: tenantMemberships.id });
+    if (!added.length) throw new DomainError("CONFLICT", "Esta conta já possui vínculo com o estabelecimento.", 409);
+    await tx.insert(auditLogs).values({
+      tenantId, actorUserId: ctx.userId, actorRole: ctx.role,
+      action: "master.membership.created", entityType: "membership",
+      entityId: added[0]!.id, metadata: { role },
     });
   });
 }

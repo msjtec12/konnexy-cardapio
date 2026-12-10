@@ -63,6 +63,32 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
     await refresh();
   }
 
+  async function addMember(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const payload = Object.fromEntries(new FormData(form));
+    setBusyId("membership");
+    setError(null);
+    setFeedback(null);
+    try {
+      const response = await fetch("/api/v1/master/memberships", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        setError(data?.error?.message ?? "Falha ao vincular a conta.");
+        return;
+      }
+      form.reset();
+      setFeedback("Conta vinculada. O usuário já pode acessar o painel.");
+    } catch {
+      setError("Falha de conexão ao vincular a conta.");
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function updateStatus(tenantId: string, status: SubscriptionStatus) {
     setBusyId(tenantId);
     setFeedback(null);
@@ -178,6 +204,26 @@ export function MasterConsole({ initialTenants }: MasterConsoleProps) {
           </form>
         </CardContent>
       </Card>
+
+      {tenants.length > 0 && (
+        <form onSubmit={addMember} className="grid gap-3 rounded-lg border p-4">
+          <h2 className="text-lg font-semibold">Vincular usuário a um estabelecimento</h2>
+          <Label htmlFor="member-tenant">Estabelecimento</Label>
+          <select id="member-tenant" name="tenantId" required defaultValue="">
+            <option value="" disabled>Selecione o estabelecimento</option>
+            {tenants.map((tenant) => <option key={tenant.tenantId} value={tenant.tenantId}>{tenant.name}</option>)}
+          </select>
+          <Label htmlFor="member-user">ID exibido após o login do usuário</Label>
+          <Input id="member-user" name="userId" required maxLength={255} />
+          <Label htmlFor="member-role">Perfil</Label>
+          <select id="member-role" name="role" defaultValue="staff">
+            <option value="staff">Funcionário</option>
+            <option value="manager">Gerente</option>
+            <option value="owner">Proprietário</option>
+          </select>
+          <Button type="submit" disabled={busyId === "membership"}>Vincular usuário</Button>
+        </form>
+      )}
 
       <section aria-labelledby="master-tenants-list" className="space-y-3">
         <h2

@@ -66,7 +66,17 @@ describeWithDb("Integração PostgreSQL Real — Isolamento Multi-Tenant e Pilot
       const catAId = catARes.rows[0]!.id;
       const catBId = catBRes.rows[0]!.id;
 
+      await client.query(
+        `INSERT INTO tenant_memberships (tenant_id, user_id, role, is_active)
+         VALUES ($1, 'user-a', 'owner', true), ($2, 'user-b', 'manager', true),
+                ($2, 'user-a', 'staff', false)`,
+        [tenantAId, tenantBId],
+      );
       await client.query(`SET LOCAL ROLE ${testRole}`);
+      await client.query("SELECT set_config('app.auth_user_id', 'user-a', true)");
+      const own = await client.query("SELECT tenant_id, role FROM tenant_memberships");
+      expect(own.rows).toEqual([{ tenant_id: tenantAId, role: "owner" }]);
+
       await client.query(
         `SELECT set_config('app.current_tenant_id', $1, true)`,
         [tenantAId],
