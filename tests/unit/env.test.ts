@@ -18,6 +18,13 @@ describe("Validação de variáveis de ambiente (server-only)", () => {
     expect(parsed.KONNEXY_TAG_ALLOWED_CLOCK_SKEW_SECONDS).toBe(300);
   });
 
+  it("aceita configuração de autenticação sem armazenamento opcional", () => {
+    const parsed = parseServerEnv({
+      ...validEnv, AWS_ENDPOINT_URL_S3: "", AWS_ACCESS_KEY_ID: "", AWS_SECRET_ACCESS_KEY: "",
+    });
+    expect(parsed.AWS_ENDPOINT_URL_S3).toBeUndefined();
+  });
+
   it("rejeita segredo curto ou DATABASE_URL inválida", () => {
     expect(() =>
       parseServerEnv({
